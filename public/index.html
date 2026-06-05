@@ -193,10 +193,18 @@
     <!-- Controls right side -->
     <div class="flex items-center gap-3">
       <!-- Days Filter -->
-      <div id="days-filter-group" class="flex bg-slate-900/60 border border-slate-800/60 rounded-lg p-0.5">
+      <div id="days-filter-group" class="flex items-center gap-1 bg-slate-900/60 border border-slate-800/60 rounded-lg p-0.5">
         <button class="px-3 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all active bg-slate-800/50 text-slate-200" data-days="1">今天</button>
         <button class="px-3 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all" data-days="7">7天</button>
         <button class="px-3 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all" data-days="30">30天</button>
+        <button class="px-3 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all" id="btn-custom-range">自定义</button>
+      </div>
+      <!-- Custom date range inputs (hidden by default) -->
+      <div id="custom-range-inputs" class="hidden flex items-center gap-1.5">
+        <input type="date" id="date-start" class="bg-slate-900/60 border border-slate-700/60 text-slate-200 text-xs rounded-lg px-2 py-1.5 w-32 focus:outline-none focus:border-emerald-500/50 [color-scheme:dark]">
+        <span class="text-slate-500 text-xs">至</span>
+        <input type="date" id="date-end" class="bg-slate-900/60 border border-slate-700/60 text-slate-200 text-xs rounded-lg px-2 py-1.5 w-32 focus:outline-none focus:border-emerald-500/50 [color-scheme:dark]">
+        <button id="btn-apply-range" class="px-2.5 py-1.5 text-xs font-semibold rounded-md bg-emerald-600/20 text-emerald-400 hover:bg-emerald-600/30 transition-all">确定</button>
       </div>
 
       <div class="w-px h-6 bg-slate-800/60 mx-1"></div>
@@ -386,7 +394,7 @@
           </div>
           <!-- Chart controls -->
           <div class="flex items-center gap-1.5 bg-slate-950/40 border border-slate-800/80 rounded-lg p-0.5">
-            <button class="px-2.5 py-1 text-[10px] font-bold rounded-md text-slate-400 hover:text-slate-200 transition-all active bg-slate-850 text-slate-200" id="btn-trend-10m">10分钟</button>
+            <button class="px-2.5 py-1 text-[10px] font-bold rounded-md text-slate-400 hover:text-slate-200 transition-all bg-slate-800/50 text-slate-200" id="btn-trend-10m">10分钟</button>
             <button class="px-2.5 py-1 text-[10px] font-bold rounded-md text-slate-400 hover:text-slate-200 transition-all" id="btn-trend-hour">按小时</button>
             <button class="px-2.5 py-1 text-[10px] font-bold rounded-md text-slate-400 hover:text-slate-200 transition-all" id="btn-trend-day">按天</button>
           </div>
@@ -811,7 +819,9 @@ const AppState = {
   
   refreshTimer: null,
   refreshInterval: 15000,
-  trendMode: '10m' // 10m | hour | day
+  trendMode: '10m', // 10m | hour | day
+  dateStart: null,
+  dateEnd: null
 };
 
 // ── Init & Event Routing ──────────────────────────────────────────────
@@ -1055,32 +1065,42 @@ function setupFilterBarControls() {
 
   function updateTrendButtonsActive(activeBtn) {
     [btn10m, btnHour, btnDay].forEach(btn => {
-      if (btn) btn.classList.remove('bg-slate-850', 'text-slate-200');
+      if (btn) btn.classList.remove('bg-slate-800/50', 'text-slate-200');
     });
-    if (activeBtn) activeBtn.classList.add('bg-slate-850', 'text-slate-200');
+    if (activeBtn) activeBtn.classList.add('bg-slate-800/50', 'text-slate-200');
   }
 
   function updateDaysFilterButtons(days) {
-    document.querySelectorAll('#days-filter-group button').forEach(btn => {
+    document.querySelectorAll('#days-filter-group button[data-days]').forEach(btn => {
       if (parseInt(btn.dataset.days) === days) {
-        btn.classList.add('active', 'bg-slate-800/50', 'text-slate-200');
+        btn.classList.add('bg-slate-800/50', 'text-slate-200');
       } else {
-        btn.classList.remove('active', 'bg-slate-800/50', 'text-slate-200');
+        btn.classList.remove('bg-slate-800/50', 'text-slate-200');
       }
     });
   }
 
-  // Days selector
-  document.querySelectorAll('#days-filter-group button').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      document.querySelectorAll('#days-filter-group button').forEach(x => x.classList.remove('active', 'bg-slate-800/50', 'text-slate-200'));
-      btn.classList.add('active', 'bg-slate-800/50', 'text-slate-200');
-      AppState.days = parseInt(btn.dataset.days);
+  function clearCustomRange() {
+    AppState.dateStart = null;
+    AppState.dateEnd = null;
+    document.getElementById('date-start').value = '';
+    document.getElementById('date-end').value = '';
+    document.getElementById('custom-range-inputs').classList.add('hidden');
+  }
 
-      // 智能联动趋势图模式
+  // Days selector — preset buttons
+  document.querySelectorAll('#days-filter-group button[data-days]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      document.querySelectorAll('#days-filter-group button[data-days]').forEach(x => x.classList.remove('bg-slate-800/50', 'text-slate-200'));
+      document.querySelectorAll('#days-filter-group button').forEach(x => x.classList.remove('bg-slate-800/50', 'text-slate-200'));
+      btn.classList.add('bg-slate-800/50', 'text-slate-200');
+      AppState.days = parseInt(btn.dataset.days);
+      clearCustomRange();
+
+      // 智能联动趋势图模式：多天自动切换按小时
       if (AppState.days > 1) {
-        AppState.trendMode = 'day';
-        updateTrendButtonsActive(btnDay);
+        AppState.trendMode = 'hour';
+        updateTrendButtonsActive(btnHour);
       } else {
         AppState.trendMode = '10m';
         updateTrendButtonsActive(btn10m);
@@ -1088,6 +1108,40 @@ function setupFilterBarControls() {
 
       await refreshCurrentView();
     });
+  });
+
+  // Custom range button
+  document.getElementById('btn-custom-range').addEventListener('click', () => {
+    const container = document.getElementById('custom-range-inputs');
+    const isOpen = !container.classList.contains('hidden');
+    if (isOpen) {
+      container.classList.add('hidden');
+      document.getElementById('btn-custom-range').classList.remove('bg-slate-800/50', 'text-slate-200');
+      return;
+    }
+    container.classList.remove('hidden');
+    document.getElementById('btn-custom-range').classList.add('bg-slate-800/50', 'text-slate-200');
+    // Default: last 7 days
+    const today = new Date();
+    const weekAgo = new Date(today.getTime() - 6 * 86400000);
+    document.getElementById('date-start').value = weekAgo.toISOString().slice(0, 10);
+    document.getElementById('date-end').value = today.toISOString().slice(0, 10);
+  });
+
+  // Apply custom range
+  document.getElementById('btn-apply-range').addEventListener('click', async () => {
+    const startVal = document.getElementById('date-start').value;
+    const endVal = document.getElementById('date-end').value;
+    if (!startVal || !endVal) return;
+
+    AppState.dateStart = startVal;
+    AppState.dateEnd = endVal;
+    AppState.days = 0; // signal custom range
+
+    // Clear preset highlight
+    document.querySelectorAll('#days-filter-group button[data-days]').forEach(x => x.classList.remove('bg-slate-800/50', 'text-slate-200'));
+
+    await refreshCurrentView();
   });
 
   // Currency select
@@ -1107,8 +1161,9 @@ function setupFilterBarControls() {
     btn10m.addEventListener('click', async () => {
       updateTrendButtonsActive(btn10m);
       AppState.trendMode = '10m';
-      if (AppState.days > 1) {
+      if (AppState.days > 1 || AppState.dateStart) {
         AppState.days = 1;
+        clearCustomRange();
         updateDaysFilterButtons(1);
       }
       await refreshCurrentView();
@@ -1118,10 +1173,6 @@ function setupFilterBarControls() {
   btnHour.addEventListener('click', async () => {
     updateTrendButtonsActive(btnHour);
     AppState.trendMode = 'hour';
-    if (AppState.days > 1) {
-      AppState.days = 1;
-      updateDaysFilterButtons(1);
-    }
     await refreshCurrentView();
   });
 
@@ -1202,8 +1253,18 @@ async function loadDashboardData() {
   const params = new URLSearchParams();
   if (AppState.appType !== 'all') params.set('app_type', AppState.appType);
   params.set('days', AppState.days);
-  if (AppState.days === 1) {
-    params.set('interval', AppState.trendMode === 'hour' ? '1h' : '10m');
+  if (AppState.trendMode === '10m') {
+    params.set('interval', '10m');
+  } else if (AppState.trendMode === 'hour') {
+    params.set('interval', '1h');
+  } else if (AppState.trendMode === 'day') {
+    params.set('interval', '1d');
+  }
+
+  // Custom date range overrides days
+  if (AppState.dateStart && AppState.dateEnd) {
+    params.set('date_start', AppState.dateStart);
+    params.set('date_end', AppState.dateEnd);
   }
 
   // Set budget in API check if configured
@@ -1354,35 +1415,24 @@ function renderDashboardTrends() {
   canvas.classList.remove('hidden');
   emptyEl.classList.add('hidden');
 
-  // Filter trends based on trendMode (hour vs day)
-  let displayTrends = trends;
-  if (AppState.trendMode === 'day') {
-    // Group trends by local date (ts days)
-    const grouped = {};
-    trends.forEach(p => {
-      const dateStr = new Date(p.ts * 1000).toLocaleDateString('zh-CN');
-      if (!grouped[dateStr]) {
-        grouped[dateStr] = {
-          ts: p.ts,
-          cost: 0,
-          tokens: { total: 0, input: 0, output: 0, cacheRead: 0, cacheCreate: 0 }
-        };
-      }
-      grouped[dateStr].cost += p.cost;
-      grouped[dateStr].tokens.total += p.tokens.total;
-      grouped[dateStr].tokens.input += p.tokens.input;
-      grouped[dateStr].tokens.output += p.tokens.output;
-      grouped[dateStr].tokens.cacheRead += p.tokens.cacheRead;
-      grouped[dateStr].tokens.cacheCreate += p.tokens.cacheCreate;
-    });
-    displayTrends = Object.values(grouped).sort((a, b) => a.ts - b.ts);
-  }
+  // Use trends directly — backend returns correctly aggregated data
+  const displayTrends = trends;
 
   const labels = displayTrends.map(p => {
     const d = new Date(p.ts * 1000);
-    if (AppState.trendMode === '10m' || AppState.trendMode === 'hour') {
+    if (AppState.trendMode === 'hour') {
+      if (AppState.days > 1 || AppState.dateStart) {
+        const mo = d.getMonth() + 1;
+        const dd = d.getDate();
+        const hh = String(d.getHours()).padStart(2, '0');
+        return `${mo}/${dd} ${hh}:00`;
+      }
       return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
     }
+    if (AppState.trendMode === '10m') {
+      return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+    }
+    // 'day' mode or fallback
     return d.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' });
   });
 

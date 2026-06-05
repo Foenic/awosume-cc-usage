@@ -282,53 +282,56 @@ def get_model_costs(app_type=None, days=1):
     return result
 
 
-def get_trends(app_type=None, days=1, interval="10m"):
-    """Return [{ ts, cost, tokens: {total, input, output, cacheRead, cacheCreate} }]."""
+def get_trends(app_type=None, days=1, interval="10m", date_start=None, date_end=None):
+    """Return [{ ts, cost, tokens: {total, input, output, cacheRead, cacheCreate} }].
+
+    interval: "10m" | "1h" | "1d"
+    If date_start/date_end are provided (YYYY-MM-DD), they override days.
+    """
     db = get_db()
     if not db:
         return []
 
     midnight = local_midnight_ts()
 
-    if days == 1:
-        # 今天：按 10 分钟或 1 小时统计
-        div_secs = 600 if interval == "10m" else 3600
-        raw_params = [midnight]
-        raw_app_sql = ""
-        if app_type:
-            raw_app_sql = " AND r.app_type = ?"
-            raw_params.append(app_type)
-        raw_sql = f"""
-            SELECT (created_at / {div_secs}) * {div_secs} as time_ts,
-                   SUM(CAST(total_cost_usd AS REAL)) as cost,
-                   COUNT(*) as reqs,
-                   SUM({FRESH_INPUT_SQL}) as fresh_input,
-                   SUM(output_tokens) as output_tokens,
-                   SUM(cache_read_tokens) as cache_read_tokens,
-                   SUM(cache_creation_tokens) as cache_creation_tokens
-            FROM proxy_request_logs r
-            WHERE r.created_at >= ? {DEDUP_FILTER_SQL} {raw_app_sql}
-            GROUP BY time_ts ORDER BY time_ts ASC
-        """
-        points = []
-        for row in db.execute(raw_sql, raw_params):
-            tokens = {
-                "total": row["fresh_input"] + row["output_tokens"] + row["cache_read_tokens"] + row["cache_creation_tokens"],
-                "input": row["fresh_input"],
-                "output": row["output_tokens"],
-                "cacheRead": row["cache_read_tokens"],
-                "cacheCreate": row["cache_creation_tokens"]
-            }
-            points.append({"ts": row["time_ts"], "cost": round(float(row["cost"]), 4), "tokens": tokens})
-        return points
-    else:
-        # 多天：按天统计
-        start_date = datetime.fromtimestamp(midnight - (days - 1) * 86400).strftime("%Y-%m-%d")
+    # Resolve time range: custom date range takes priority over days
+    if date_start and date_end:
+        try:
+            start_dt = datetime.strptime(date_start, "%Y-%m-%d")
+            end_dt = datetime.strptime(date_end, "%Y-%m-%d")
+            start_ts = int(start_dt.timestamp())
+            # Include the full end date
+            end_ts = int(end_dt.timestamp()) + 86400
+            start_date_str = date_start
+            end_date_str = date_end
+            days = (end_ts - start_ts) // 86400 + 1
+        except ValueError:
+            date_start = date_end = None
+
+    if date_start is None:
+        start_ts = midnight if days == 1 else midnight - (days - 1) * 86400
+        start_date_str = datetime.fromtimestamp(start_ts).strftime("%Y-%m-%d")
+
+    # ── Daily aggregation ────────────────────────────────────────────────
+    if interval == "1d":
+        # Use COMBINED_DAILY_SQL for daily rollup data
+        if date_start and date_end:
+            start_date = date_start
+            end_date = date_end
+        else:
+            start_date = datetime.fromtimestamp(start_ts).strftime("%Y-%m-%d")
+
         params = [start_date]
         app_sql = ""
         if app_type:
             app_sql = " AND app_type = ?"
             params.append(app_type)
+
+        # Add date_end filter if custom range
+        date_filter = ""
+        if date_start and date_end:
+            date_filter = " AND date <= ?"
+            params.append(date_end)
 
         sql = f"""
             {COMBINED_DAILY_SQL}
@@ -339,7 +342,7 @@ def get_trends(app_type=None, days=1, interval="10m"):
                    SUM(cache_read_tokens) as cache_read_tokens,
                    SUM(cache_creation_tokens) as cache_creation_tokens
             FROM daily_combined
-            WHERE date >= ? {app_sql}
+            WHERE date >= ? {date_filter} {app_sql}
             GROUP BY date
             ORDER BY date ASC
         """
@@ -355,6 +358,44 @@ def get_trends(app_type=None, days=1, interval="10m"):
             }
             points.append({"ts": ts, "cost": round(float(row["cost"]), 4), "tokens": tokens})
         return points
+
+    # ── Sub-daily aggregation (10m or 1h) from raw logs ──────────────────
+    div_secs = 600 if interval == "10m" else 3600
+    raw_params = [start_ts]
+    raw_app_sql = ""
+    if app_type:
+        raw_app_sql = " AND r.app_type = ?"
+        raw_params.append(app_type)
+
+    # Add end_ts filter for custom date range
+    end_filter = ""
+    if date_start and date_end:
+        end_filter = " AND r.created_at < ?"
+        raw_params.append(end_ts)
+
+    raw_sql = f"""
+        SELECT (created_at / {div_secs}) * {div_secs} as time_ts,
+               SUM(CAST(total_cost_usd AS REAL)) as cost,
+               COUNT(*) as reqs,
+               SUM({FRESH_INPUT_SQL}) as fresh_input,
+               SUM(output_tokens) as output_tokens,
+               SUM(cache_read_tokens) as cache_read_tokens,
+               SUM(cache_creation_tokens) as cache_creation_tokens
+        FROM proxy_request_logs r
+        WHERE r.created_at >= ? {end_filter} {DEDUP_FILTER_SQL} {raw_app_sql}
+        GROUP BY time_ts ORDER BY time_ts ASC
+    """
+    points = []
+    for row in db.execute(raw_sql, raw_params):
+        tokens = {
+            "total": row["fresh_input"] + row["output_tokens"] + row["cache_read_tokens"] + row["cache_creation_tokens"],
+            "input": row["fresh_input"],
+            "output": row["output_tokens"],
+            "cacheRead": row["cache_read_tokens"],
+            "cacheCreate": row["cache_creation_tokens"]
+        }
+        points.append({"ts": row["time_ts"], "cost": round(float(row["cost"]), 4), "tokens": tokens})
+    return points
 
 
 def get_last_rollup():
@@ -985,8 +1026,10 @@ class Handler(BaseHTTPRequestHandler):
                 data = adapter_aggregator.trends(entries, days)
             else:
                 interval = params.get("interval", "10m")
-                key = f"trends:{app_type}:{days}:{interval}"
-                data = cached(key, lambda: get_trends(app_type, days, interval))
+                date_start = params.get("date_start") or None
+                date_end = params.get("date_end") or None
+                key = f"trends:{app_type}:{days}:{interval}:{date_start}:{date_end}"
+                data = cached(key, lambda: get_trends(app_type, days, interval, date_start, date_end))
             self.send_json(data)
 
         elif path == "/api/app-types":
