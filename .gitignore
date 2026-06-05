@@ -2,4 +2,4 @@ __pycache__/
 *.pyc
 *.backup
 *.bak
-.omc/state/hud-stdin-cache.json
+.omc/state/
