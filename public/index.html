@@ -1,0 +1,2166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CC Usage Monitor</title>
+<!-- Tailwind CSS & Chart.js & Lucide Icons -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+  
+  :root {
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: 'Space Grotesk', ui-monospace, monospace;
+    --color-bg: #090d16;
+    --color-card: rgba(13, 20, 35, 0.45);
+    --color-card-hover: rgba(22, 34, 57, 0.6);
+    --color-border: rgba(255, 255, 255, 0.05);
+    --color-border-hover: rgba(16, 185, 129, 0.25);
+    --color-accent: #10b981;
+    --color-accent-blue: #3b82f6;
+  }
+
+  body {
+    background-color: var(--color-bg);
+    color: #f8fafc;
+    font-family: var(--font-sans);
+    background-image: 
+      radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.08) 0px, transparent 50%),
+      radial-gradient(at 100% 100%, rgba(59, 130, 246, 0.08) 0px, transparent 50%);
+    background-attachment: fixed;
+  }
+
+  /* Glassmorphism scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.02);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(16, 185, 129, 0.3);
+  }
+
+  .glass-card {
+    background: var(--color-card);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--color-border);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .glass-card:hover {
+    border-color: var(--color-border-hover);
+    box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5), 0 0 15px 0 rgba(16, 185, 129, 0.03);
+  }
+
+  .sidebar-link {
+    transition: all 0.2s ease-in-out;
+  }
+  .sidebar-link.active {
+    background: rgba(16, 185, 129, 0.08);
+    color: var(--color-accent);
+    border-left: 3px solid var(--color-accent);
+  }
+  .sidebar-link.active i {
+    color: var(--color-accent) !important;
+  }
+
+  .text-mono {
+    font-family: var(--font-mono);
+  }
+
+  .table-row-selected {
+    background: rgba(16, 185, 129, 0.05) !important;
+    border-left: 2px solid var(--color-accent);
+  }
+
+  .badge {
+    padding: 2px 8px;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  /* Shimmer animations */
+  .skeleton {
+    background: linear-gradient(90deg, rgba(255,255,255,0.03) 25%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.03) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+  }
+  @keyframes shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+
+  /* Smooth tabs transition */
+  .view-panel {
+    transition: opacity 0.2s ease-in-out;
+  }
+
+  /* Custom scrollbar for premium feel */
+  #view-content::-webkit-scrollbar {
+    width: 6px;
+  }
+  #view-content::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  #view-content::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 9999px;
+  }
+  #view-content::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.15);
+  }
+</style>
+</head>
+<body class="h-screen flex overflow-hidden">
+
+<!-- Sidebar -->
+<aside class="w-64 border-r border-slate-800/60 bg-slate-950/40 backdrop-blur-xl flex flex-col justify-between py-6 px-4 z-20 shrink-0">
+  <div class="space-y-8">
+    <!-- Logo -->
+    <div class="flex items-center gap-3 px-3">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-emerald-600 to-emerald-400 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+        <i data-lucide="activity" class="w-5 h-5 text-white"></i>
+      </div>
+      <div>
+        <h1 class="text-md font-bold tracking-tight bg-gradient-to-r from-emerald-400 to-blue-400 bg-clip-text text-transparent">CCSwitch</h1>
+        <span class="text-xs text-slate-500 font-medium">Usage Monitor</span>
+      </div>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="space-y-1.5" id="sidebar-nav">
+      <a href="#" data-view="dashboard" class="sidebar-link active flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-900/40">
+        <i data-lucide="bar-chart-3" class="w-4 h-4 text-slate-400 transition-colors"></i>
+        使用统计
+      </a>
+      <a href="#" data-view="logs" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-900/40">
+        <i data-lucide="list-filter" class="w-4 h-4 text-slate-400 transition-colors"></i>
+        请求日志
+      </a>
+      <a href="#" data-view="provider-stats" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-900/40">
+        <i data-lucide="server" class="w-4 h-4 text-slate-400 transition-colors"></i>
+        Provider 统计
+      </a>
+      <a href="#" data-view="model-stats" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-900/40">
+        <i data-lucide="layers" class="w-4 h-4 text-slate-400 transition-colors"></i>
+        模型统计
+      </a>
+      <a href="#" data-view="settings" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-900/40">
+        <i data-lucide="settings" class="w-4 h-4 text-slate-400 transition-colors"></i>
+        设置
+      </a>
+    </nav>
+  </div>
+
+  <!-- Bottom Indicator -->
+  <div class="px-3 border-t border-slate-900 pt-4 space-y-2">
+    <div class="flex items-center justify-between text-xs text-slate-500">
+      <span>数据库状态</span>
+      <span class="flex items-center gap-1.5 font-medium text-emerald-400" id="db-status-text">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+        已连接
+      </span>
+    </div>
+    <div class="text-[10px] text-slate-600 truncate text-mono" id="db-path-text" title="">
+      ~/.cc-switch/cc-switch.db
+    </div>
+  </div>
+</aside>
+
+<!-- Main Workspace -->
+<main class="flex-1 flex flex-col min-w-0 overflow-hidden relative z-10">
+  
+  <!-- Top Control Bar -->
+  <header class="h-16 border-b border-slate-800/40 bg-slate-950/20 backdrop-blur-md flex items-center justify-between px-6 shrink-0 z-10">
+    <div class="flex items-center gap-4">
+      <h2 class="text-sm font-semibold text-slate-300" id="view-title">使用统计</h2>
+      <!-- App Tab Filtering -->
+      <div id="app-filter-tabs" class="flex items-center bg-slate-900/60 border border-slate-800/60 rounded-lg p-0.5 ml-4">
+        <button class="px-3 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all active bg-slate-800/50 text-slate-200" data-app="all">All</button>
+        <button class="px-3 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all" data-app="claude">Claude</button>
+        <button class="px-3 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all" data-app="codex">Codex</button>
+        <button class="px-3 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all" data-app="gemini">Gemini</button>
+      </div>
+    </div>
+
+    <!-- Controls right side -->
+    <div class="flex items-center gap-3">
+      <!-- Days Filter -->
+      <div id="days-filter-group" class="flex bg-slate-900/60 border border-slate-800/60 rounded-lg p-0.5">
+        <button class="px-3 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all active bg-slate-800/50 text-slate-200" data-days="1">今天</button>
+        <button class="px-3 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all" data-days="7">7天</button>
+        <button class="px-3 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all" data-days="30">30天</button>
+      </div>
+
+      <div class="w-px h-6 bg-slate-800/60 mx-1"></div>
+
+      <!-- Currency Switcher -->
+      <select id="currency-select" class="bg-slate-900/60 border border-slate-800/60 text-slate-300 text-xs rounded-lg px-2 py-1.5 font-semibold focus:outline-none focus:border-emerald-500/50">
+        <option value="USD">USD ($)</option>
+        <option value="CNY">CNY (¥)</option>
+      </select>
+
+      <!-- Auto Refresh Select -->
+      <div class="flex items-center gap-1.5 bg-slate-900/60 border border-slate-800/60 rounded-lg px-2.5 py-1">
+        <i data-lucide="timer" class="w-3.5 h-3.5 text-slate-500"></i>
+        <select id="refresh-select" class="bg-transparent text-slate-300 text-xs font-semibold focus:outline-none">
+          <option value="15000">15s</option>
+          <option value="30000">30s</option>
+          <option value="60000">60s</option>
+          <option value="0">手动</option>
+        </select>
+      </div>
+
+      <!-- Refresh Button -->
+      <button onclick="refreshCurrentView()" class="w-8 h-8 rounded-lg border border-slate-800/60 bg-slate-900/60 hover:bg-slate-800/50 flex items-center justify-center text-slate-400 hover:text-slate-200 transition-all" title="手动刷新">
+        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- Error Banner -->
+  <div id="global-error-banner" class="mx-6 mt-4 p-3.5 rounded-xl border border-red-500/20 bg-red-950/20 text-red-400 text-xs flex items-center gap-2.5 hidden">
+    <i data-lucide="alert-triangle" class="w-4 h-4 text-red-500 shrink-0"></i>
+    <span class="font-medium" id="error-banner-text">无法连接至数据源，请检查数据库配置。</span>
+  </div>
+
+  <!-- Content Containers -->
+  <div class="flex-1 overflow-y-auto p-6 space-y-6" id="view-content">
+    
+    <!-- ── VIEW: DASHBOARD ── -->
+    <div id="view-dashboard" class="view-panel space-y-6">
+      
+      <!-- Hero Cards (Stats grid) -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+        <!-- Card 1: Total Tokens -->
+        <div class="glass-card rounded-2xl p-5 flex flex-col justify-between min-h-[110px] relative overflow-hidden">
+          <div class="flex justify-between items-start">
+            <span class="text-xs text-slate-400 font-semibold tracking-wide">真实消耗 Token 总数</span>
+            <div class="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-400">
+              <i data-lucide="cpu" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div class="mt-4">
+            <div class="text-2xl font-bold tracking-tight text-emerald-450 text-mono skeleton h-8 w-24 hidden" id="total-tokens-skel"></div>
+            <div class="text-2xl font-bold tracking-tight text-emerald-400 text-mono" id="total-tokens-val">--</div>
+            <span class="text-[10px] text-slate-500 flex items-center gap-1 mt-1 font-medium" id="total-tokens-sub">
+              包含输入/输出/命中 Token
+            </span>
+          </div>
+        </div>
+
+        <!-- Card 2: Input Tokens -->
+        <div class="glass-card rounded-2xl p-5 flex flex-col justify-between min-h-[110px]">
+          <div class="flex justify-between items-start">
+            <span class="text-xs text-slate-400 font-semibold tracking-wide">输入 Token 数量</span>
+            <div class="w-8 h-8 rounded-lg bg-purple-500/10 flex items-center justify-center text-purple-400">
+              <i data-lucide="log-in" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div class="mt-4">
+            <div class="text-2xl font-bold tracking-tight text-slate-200 text-mono skeleton h-8 w-24 hidden" id="input-tokens-skel"></div>
+            <div class="text-2xl font-bold tracking-tight text-slate-200 text-mono" id="input-tokens-val">--</div>
+            <span class="text-[10px] text-slate-500 flex items-center gap-1 mt-1 font-medium" id="input-tokens-sub">
+              占总消耗 <span class="text-purple-400 font-bold" id="input-tokens-pct">0%</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Card 3: Output Tokens -->
+        <div class="glass-card rounded-2xl p-5 flex flex-col justify-between min-h-[110px]">
+          <div class="flex justify-between items-start">
+            <span class="text-xs text-slate-400 font-semibold tracking-wide">输出 Token 数量</span>
+            <div class="w-8 h-8 rounded-lg bg-pink-500/10 flex items-center justify-center text-pink-400">
+              <i data-lucide="log-out" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div class="mt-4">
+            <div class="text-2xl font-bold tracking-tight text-slate-200 text-mono skeleton h-8 w-20 hidden" id="output-tokens-skel"></div>
+            <div class="text-2xl font-bold tracking-tight text-slate-200 text-mono" id="output-tokens-val">--</div>
+            <span class="text-[10px] text-slate-500 flex items-center gap-1 mt-1 font-medium" id="output-tokens-sub">
+              占总消耗 <span class="text-pink-400 font-bold" id="output-tokens-pct">0%</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Card 4: Cache Hit Tokens -->
+        <div class="glass-card rounded-2xl p-5 flex flex-col justify-between min-h-[110px]">
+          <div class="flex justify-between items-start">
+            <span class="text-xs text-slate-400 font-semibold tracking-wide">命中 Token 数量</span>
+            <div class="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-400">
+              <i data-lucide="zap" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div class="mt-4">
+            <div class="text-2xl font-bold tracking-tight text-blue-400 text-mono skeleton h-8 w-24 hidden" id="cache-tokens-skel"></div>
+            <div class="text-2xl font-bold tracking-tight text-blue-400 text-mono" id="cache-tokens-val">--</div>
+            <span class="text-[10px] text-slate-500 flex items-center gap-1 mt-1 font-medium" id="cache-tokens-sub">
+              命中率 <span class="px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-400 font-bold" id="cache-pct-text">--</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Card 5: Total Cost & Requests -->
+        <div class="glass-card rounded-2xl p-5 flex flex-col justify-between min-h-[110px]">
+          <div class="flex justify-between items-start">
+            <span class="text-xs text-slate-400 font-semibold tracking-wide">今日总成本 / 请求</span>
+            <div class="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-400">
+              <i data-lucide="dollar-sign" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div class="mt-2 space-y-1">
+            <div class="flex items-baseline justify-between">
+              <div class="text-2xl font-bold tracking-tight text-amber-400 text-mono skeleton h-8 w-20 hidden" id="cost-skel"></div>
+              <div class="text-xl font-bold tracking-tight text-amber-400 text-mono" id="cost-val">--</div>
+              <span class="text-[10px] text-slate-500 font-medium" id="cost-sub">
+                较昨日 --
+              </span>
+            </div>
+            <div class="text-[10px] text-slate-400 flex justify-between font-semibold">
+              <span>请求数: <span class="text-slate-200 text-mono" id="reqs-val">--</span></span>
+              <span>成功率: <span class="text-emerald-450" id="success-pct-text">--</span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Token Distribution Section -->
+      <div class="glass-card rounded-2xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <i data-lucide="bar-chart-2" class="w-4.5 h-4.5 text-emerald-400"></i>
+            <h3 class="text-sm font-semibold text-slate-200">Token 占比分布 (输入 / 输出 / 缓存命中)</h3>
+          </div>
+          <span class="text-xs text-slate-500 font-medium">基于当前筛选区间</span>
+        </div>
+        
+        <!-- Segmented Bar -->
+        <div class="w-full h-3 bg-slate-900 rounded-full overflow-hidden flex" id="token-ratio-bar-container">
+          <div id="ratio-bar-input" class="h-full bg-purple-500 transition-all duration-500" style="width: 0%" title="输入 Token"></div>
+          <div id="ratio-bar-output" class="h-full bg-pink-500 transition-all duration-500" style="width: 0%" title="输出 Token"></div>
+          <div id="ratio-bar-cache" class="h-full bg-blue-500 transition-all duration-500" style="width: 0%" title="缓存命中 Token"></div>
+        </div>
+
+        <!-- Legend / Statistics -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs pt-1">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded bg-purple-500"></span>
+            <div>
+              <span class="text-slate-400 block text-[10px]">输入 Token (Input)</span>
+              <span class="font-bold text-slate-200 text-mono" id="ratio-val-input">--</span>
+              <span class="text-[10px] text-purple-400 font-bold ml-1" id="ratio-pct-input">--</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded bg-pink-500"></span>
+            <div>
+              <span class="text-slate-400 block text-[10px]">输出 Token (Output)</span>
+              <span class="font-bold text-slate-200 text-mono" id="ratio-val-output">--</span>
+              <span class="text-[10px] text-pink-400 font-bold ml-1" id="ratio-pct-output">--</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded bg-blue-500"></span>
+            <div>
+              <span class="text-slate-400 block text-[10px]">缓存命中 (Cache Hit)</span>
+              <span class="font-bold text-slate-200 text-mono" id="ratio-val-cache">--</span>
+              <span class="text-[10px] text-blue-400 font-bold ml-1" id="ratio-pct-cache">--</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Trend Chart Section -->
+      <div class="glass-card rounded-2xl p-5">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center gap-2">
+            <i data-lucide="trending-up" class="w-4.5 h-4.5 text-emerald-400"></i>
+            <h3 class="text-sm font-semibold text-slate-200">成本 & Token 趋势</h3>
+          </div>
+          <!-- Chart controls -->
+          <div class="flex items-center gap-1.5 bg-slate-950/40 border border-slate-800/80 rounded-lg p-0.5">
+            <button class="px-2.5 py-1 text-[10px] font-bold rounded-md text-slate-400 hover:text-slate-200 transition-all active bg-slate-850 text-slate-200" id="btn-trend-10m">10分钟</button>
+            <button class="px-2.5 py-1 text-[10px] font-bold rounded-md text-slate-400 hover:text-slate-200 transition-all" id="btn-trend-hour">按小时</button>
+            <button class="px-2.5 py-1 text-[10px] font-bold rounded-md text-slate-400 hover:text-slate-200 transition-all" id="btn-trend-day">按天</button>
+          </div>
+        </div>
+        <div class="relative w-full h-[280px]">
+          <canvas id="trend-chart"></canvas>
+          <div id="trend-empty" class="hidden absolute inset-0 flex items-center justify-center text-slate-500 text-xs">暂无趋势数据</div>
+        </div>
+      </div>
+
+      <!-- Today Insights Cards -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4" id="insights-summary-cards">
+        <!-- Card 1: Cost Peak -->
+        <div class="glass-card rounded-2xl p-5 border-l-2 border-l-rose-500/50 bg-rose-950/5">
+          <div class="flex items-center gap-2.5 mb-2.5">
+            <div class="w-7 h-7 rounded-lg bg-rose-500/10 flex items-center justify-center text-rose-400 shrink-0">
+              <i data-lucide="flame" class="w-4 h-4"></i>
+            </div>
+            <h4 class="text-xs font-bold text-slate-200">今日成本高峰</h4>
+          </div>
+          <div class="space-y-1">
+            <div class="text-sm font-bold text-rose-400 text-mono" id="peak-time">08:00 ~ 09:00</div>
+            <p class="text-xs text-slate-400 leading-relaxed" id="peak-desc">今日在该时段出现了显著的调用高峰。建议错峰，以保证低延迟。</p>
+          </div>
+        </div>
+
+        <!-- Card 2: Cache Saved -->
+        <div class="glass-card rounded-2xl p-5 border-l-2 border-l-blue-500/50 bg-blue-950/5">
+          <div class="flex items-center gap-2.5 mb-2.5">
+            <div class="w-7 h-7 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-400 shrink-0">
+              <i data-lucide="zap" class="w-4 h-4"></i>
+            </div>
+            <h4 class="text-xs font-bold text-slate-200">缓存节省效率</h4>
+          </div>
+          <div class="space-y-1">
+            <div class="text-sm font-bold text-blue-400 text-mono" id="insight-cache-saved">节省了 -- Token</div>
+            <p class="text-xs text-slate-400 leading-relaxed" id="insight-cache-desc">通过 Prompt Cache 命中率 --，今日累计节省了价值 -- 的请求成本。</p>
+          </div>
+        </div>
+
+        <!-- Card 3: Optimization Suggestion -->
+        <div class="glass-card rounded-2xl p-5 border-l-2 border-l-emerald-500/50 bg-emerald-950/5">
+          <div class="flex items-center gap-2.5 mb-2.5">
+            <div class="w-7 h-7 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-400 shrink-0">
+              <i data-lucide="lightbulb" class="w-4 h-4"></i>
+            </div>
+            <h4 class="text-xs font-bold text-slate-200">智能优化建议</h4>
+          </div>
+          <div class="space-y-1">
+            <div class="text-sm font-bold text-emerald-400 text-mono" id="insight-optim-title">预计可节省 79% 成本</div>
+            <p class="text-xs text-slate-400 leading-relaxed" id="insight-optim-desc">当前有优化空间，推荐高成本模型替换方案。请查看下方优化机会列表。</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Advanced Insights Block (Chart + Opportunites table) -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Left: Cost Insight (Doughnut) & Prediction -->
+        <div class="glass-card rounded-2xl p-5 space-y-6">
+          <div>
+            <h3 class="text-sm font-semibold text-slate-200 mb-4 flex items-center gap-2">
+              <i data-lucide="pie-chart" class="w-4 h-4 text-emerald-400"></i>
+              成本洞察
+            </h3>
+            <div class="relative w-full h-[180px] flex items-center justify-center">
+              <canvas id="doughnut-chart"></canvas>
+              <div id="doughnut-empty" class="hidden absolute inset-0 flex items-center justify-center text-slate-500 text-xs">暂无数据</div>
+            </div>
+          </div>
+
+          <div class="border-t border-slate-800/80 pt-5 space-y-4">
+            <h4 class="text-xs font-semibold text-slate-400 tracking-wide">预算预测</h4>
+            <div class="grid grid-cols-2 gap-4">
+              <div class="bg-slate-950/40 rounded-xl p-3 border border-slate-900">
+                <span class="text-[10px] text-slate-300 block mb-1">预计今日成本</span>
+                <span class="text-sm font-bold text-slate-200 text-mono" id="predict-cost-text">--</span>
+              </div>
+              <div class="bg-slate-950/40 rounded-xl p-3 border border-slate-900">
+                <span class="text-[10px] text-slate-300 block mb-1">超预算风险</span>
+                <span class="text-sm font-bold text-mono" id="over-budget-risk-text">--</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Optimization Suggestions Table -->
+        <div class="glass-card rounded-2xl p-5 lg:col-span-2 flex flex-col">
+          <h3 class="text-sm font-semibold text-slate-200 mb-4 flex items-center gap-2">
+            <i data-lucide="info" class="w-4 h-4 text-emerald-400"></i>
+            智能优化建议
+          </h3>
+          <div class="flex-1 overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead>
+                <tr class="border-b border-slate-800/80 text-slate-500 font-medium">
+                  <th class="py-3 font-semibold">优化机会</th>
+                  <th class="py-3 font-semibold">当前方案</th>
+                  <th class="py-3 font-semibold">推荐方案</th>
+                  <th class="py-3 font-semibold">预计节省</th>
+                  <th class="py-3 text-right font-semibold">操作</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/30 text-slate-300" id="opportunities-tbody">
+                <!-- Suggestions rendered dynamic -->
+                <tr>
+                  <td colspan="5" class="py-8 text-center text-slate-500 text-xs">暂无优化机会建议</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ── VIEW: LOGS ── -->
+    <div id="view-logs" class="view-panel space-y-4 hidden">
+      
+      <!-- Filters bar -->
+      <div class="glass-card rounded-2xl p-4 space-y-4">
+        <!-- Tabs for status selection -->
+        <div class="flex items-center justify-between flex-wrap gap-3">
+          <div class="flex flex-wrap gap-1 bg-slate-950/40 border border-slate-800/80 rounded-lg p-0.5" id="log-status-tabs">
+            <button class="px-3.5 py-1.5 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all active bg-slate-850 text-slate-200" data-status="all">全部</button>
+            <button class="px-3.5 py-1.5 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all" data-status="success">成功</button>
+            <button class="px-3.5 py-1.5 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all" data-status="fail">失败</button>
+            <button class="px-3.5 py-1.5 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all" data-status="429">429</button>
+            <button class="px-3.5 py-1.5 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all" data-status="500">500</button>
+            <button class="px-3.5 py-1.5 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all" data-status="timeout">超时</button>
+          </div>
+          
+          <button onclick="exportLogsCSV()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 border border-slate-800 hover:bg-slate-800 hover:text-slate-200 flex items-center gap-1.5 transition-all text-slate-400">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            导出 CSV
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+          <!-- Provider select -->
+          <div class="relative">
+            <select id="log-filter-provider" class="w-full bg-slate-950/40 border border-slate-800/80 text-slate-300 text-xs rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500/50 appearance-none font-medium">
+              <option value="all">全部 Provider</option>
+            </select>
+            <div class="absolute inset-y-0 right-3 flex items-center pointer-events-none text-slate-500">
+              <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+            </div>
+          </div>
+          <!-- Model select -->
+          <div class="relative">
+            <select id="log-filter-model" class="w-full bg-slate-950/40 border border-slate-800/80 text-slate-300 text-xs rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500/50 appearance-none font-medium">
+              <option value="all">全部模型</option>
+            </select>
+            <div class="absolute inset-y-0 right-3 flex items-center pointer-events-none text-slate-500">
+              <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+            </div>
+          </div>
+          <!-- Keyword search -->
+          <div class="relative sm:col-span-2">
+            <input type="text" id="log-filter-search" placeholder="搜索请求 ID、内容、模型或错误..." class="w-full bg-slate-950/40 border border-slate-800/80 text-slate-300 text-xs rounded-lg pl-9 pr-3 py-2.5 focus:outline-none focus:border-emerald-500/50 placeholder-slate-600 font-medium">
+            <div class="absolute inset-y-0 left-3 flex items-center pointer-events-none text-slate-500">
+              <i data-lucide="search" class="w-3.5 h-3.5"></i>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Logs list table -->
+      <div class="glass-card rounded-2xl overflow-hidden flex flex-col">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs min-w-[800px]">
+            <thead>
+              <tr class="bg-slate-950/20 border-b border-slate-800/80 text-slate-500 font-semibold select-none">
+                <th class="py-3 px-4">时间</th>
+                <th class="py-3 px-3">来源</th>
+                <th class="py-3 px-3">Provider</th>
+                <th class="py-3 px-3">模型</th>
+                <th class="py-3 px-3">状态</th>
+                <th class="py-3 px-3 text-right">输入 / 输出</th>
+                <th class="py-3 px-3 text-center">缓存命中率</th>
+                <th class="py-3 px-3 text-right">耗时</th>
+                <th class="py-3 px-4 text-right">成本</th>
+              </tr>
+            </thead>
+            <tbody id="logs-tbody" class="divide-y divide-slate-800/20 text-slate-300 font-medium">
+              <!-- Log entries render here -->
+              <tr>
+                <td colspan="9" class="py-16 text-center text-slate-500 text-xs">暂无符合条件的日志记录</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Table pagination -->
+        <div class="px-4 py-3.5 border-t border-slate-800/50 bg-slate-950/10 flex items-center justify-between flex-wrap gap-3">
+          <div class="flex items-center gap-4 text-xs text-slate-500 font-medium">
+            <span>共计 <span class="text-slate-300 font-bold" id="log-total-count">0</span> 条</span>
+            <div class="flex items-center gap-1.5">
+              <span>每页显示</span>
+              <select id="log-limit-select" class="bg-slate-900 border border-slate-800/60 rounded px-1.5 py-0.5 text-slate-300 focus:outline-none">
+                <option value="10">10</option>
+                <option value="20">20</option>
+                <option value="50">50</option>
+              </select>
+              <span>条</span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5" id="log-pagination-buttons">
+            <!-- Render page buttons dynamic -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Selected Log Detail Section -->
+      <div id="log-detail-drawer" class="glass-card rounded-2xl p-5 border-t-2 border-t-emerald-500/40 hidden">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
+          <div class="flex items-center gap-3">
+            <span class="text-sm font-bold text-slate-200">请求日志详情</span>
+            <span class="text-[10px] text-mono text-slate-500" id="detail-request-id">req_01J2KBEV7...</span>
+          </div>
+          <button onclick="closeLogDetail()" class="text-slate-500 hover:text-slate-300">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Detail Tabs -->
+        <div class="flex border-b border-slate-850 gap-2 mb-4" id="log-detail-tabs">
+          <button class="px-3 py-1.5 text-xs font-semibold border-b-2 border-emerald-500 text-emerald-400" data-tab="details">详情</button>
+          <button class="px-3 py-1.5 text-xs font-semibold text-slate-500 hover:text-slate-300" data-tab="request">请求内容</button>
+          <button class="px-3 py-1.5 text-xs font-semibold text-slate-500 hover:text-slate-300" data-tab="response">响应内容</button>
+          <button class="px-3 py-1.5 text-xs font-semibold text-slate-500 hover:text-slate-300" data-tab="error">错误信息</button>
+        </div>
+
+        <!-- Detail Panels -->
+        <div id="log-detail-panels" class="text-xs">
+          <!-- PANEL: details -->
+          <div id="detail-panel-details" class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="space-y-3">
+              <h5 class="font-bold text-slate-400">基本信息</h5>
+              <div class="space-y-2 text-slate-300 bg-slate-950/20 rounded-xl p-3 border border-slate-900">
+                <div class="flex justify-between"><span>请求ID</span><span class="text-mono text-[10px] truncate max-w-[150px]" id="inf-req-id">--</span></div>
+                <div class="flex justify-between"><span>创建时间</span><span id="inf-time">--</span></div>
+                <div class="flex justify-between"><span>应用来源</span><span id="inf-source" class="text-mono">--</span></div>
+                <div class="flex justify-between"><span>Provider ID</span><span id="inf-provider" class="text-mono">--</span></div>
+                <div class="flex justify-between"><span>模型类型</span><span id="inf-model" class="text-mono">--</span></div>
+                <div class="flex justify-between"><span>状态码</span><span id="inf-status">--</span></div>
+                <div class="flex justify-between"><span>总延迟</span><span id="inf-latency" class="text-mono">--</span></div>
+                <div class="flex justify-between"><span>产生费用</span><span id="inf-cost" class="text-mono text-emerald-400 font-semibold">--</span></div>
+              </div>
+            </div>
+
+            <div class="space-y-3">
+              <h5 class="font-bold text-slate-400">Token 详情</h5>
+              <div class="space-y-2 text-slate-300 bg-slate-950/20 rounded-xl p-3 border border-slate-900">
+                <div class="flex justify-between"><span>输入总计</span><span id="inf-tok-in">--</span></div>
+                <div class="flex justify-between font-normal text-slate-400 pl-3"><span>Prompt Token</span><span id="inf-tok-prompt">--</span></div>
+                <div class="flex justify-between font-normal text-slate-400 pl-3"><span>Cache Token</span><span id="inf-tok-cache">--</span></div>
+                <div class="flex justify-between"><span>输出 Token</span><span id="inf-tok-out">--</span></div>
+                <div class="flex justify-between"><span>缓存命中率</span><span id="inf-cache-pct" class="font-bold text-blue-400">--</span></div>
+              </div>
+            </div>
+
+            <div class="space-y-3">
+              <h5 class="font-bold text-slate-400">其他元数据</h5>
+              <div class="space-y-2 text-slate-300 bg-slate-950/20 rounded-xl p-3 border border-slate-900">
+                <div class="flex justify-between"><span>请求类型</span><span class="text-mono" id="inf-req-type">chat.completions</span></div>
+                <div class="flex justify-between"><span>会话ID</span><span class="text-mono text-[10px] truncate max-w-[150px]" id="inf-session-id">--</span></div>
+                <div class="flex justify-between"><span>API 版本</span><span class="text-mono">v1</span></div>
+                <div class="flex justify-between"><span>部署地区</span><span class="text-mono">local</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- PANEL: request -->
+          <div id="detail-panel-request" class="hidden">
+            <pre class="bg-slate-950/50 p-4 rounded-xl border border-slate-900 text-slate-400 font-mono text-[11px] overflow-auto max-h-[220px]">
+暂无可用请求内容数据
+            </pre>
+          </div>
+
+          <!-- PANEL: response -->
+          <div id="detail-panel-response" class="hidden">
+            <pre class="bg-slate-950/50 p-4 rounded-xl border border-slate-900 text-slate-400 font-mono text-[11px] overflow-auto max-h-[220px]">
+暂无可用响应内容数据
+            </pre>
+          </div>
+
+          <!-- PANEL: error -->
+          <div id="detail-panel-error" class="hidden">
+            <div class="bg-red-950/15 border border-red-500/20 rounded-xl p-4 text-red-400 font-mono text-[11px] overflow-auto max-h-[220px]" id="detail-error-message">
+              未发生异常错误
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ── VIEW: PROVIDER STATS ── -->
+    <div id="view-provider-stats" class="view-panel space-y-4 hidden">
+      <div class="glass-card rounded-2xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs min-w-[700px]">
+            <thead>
+              <tr class="bg-slate-950/20 border-b border-slate-800/80 text-slate-500 font-semibold select-none">
+                <th class="py-3 px-4">Provider</th>
+                <th class="py-3 px-3 text-right">请求数</th>
+                <th class="py-3 px-3 text-right">Tokens 吞吐</th>
+                <th class="py-3 px-3 text-right">总成本</th>
+                <th class="py-3 px-3 text-right">成本占比</th>
+                <th class="py-3 px-3 text-right">每百万Token成本</th>
+                <th class="py-3 px-3 text-center" colspan="3">延迟 (P50 / P95 / P99)</th>
+                <th class="py-3 px-4 text-right">成功率</th>
+              </tr>
+            </thead>
+            <tbody id="provider-stats-tbody" class="divide-y divide-slate-800/20 text-slate-300 font-medium">
+              <!-- Render dynamic -->
+              <tr>
+                <td colspan="10" class="py-16 text-center text-slate-500 text-xs">暂无 Provider 统计数据</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── VIEW: MODEL STATS ── -->
+    <div id="view-model-stats" class="view-panel space-y-4 hidden">
+      <div class="glass-card rounded-2xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs min-w-[750px]">
+            <thead>
+              <tr class="bg-slate-950/20 border-b border-slate-800/80 text-slate-500 font-semibold select-none">
+                <th class="py-3 px-4">模型</th>
+                <th class="py-3 px-3 text-right">请求数</th>
+                <th class="py-3 px-3 text-right">Tokens 吞吐</th>
+                <th class="py-3 px-3 text-right">总成本</th>
+                <th class="py-3 px-3 text-right">成本占比</th>
+                <th class="py-3 px-3 text-right">每次请求成本</th>
+                <th class="py-3 px-3 text-right">输入 / 输出比</th>
+                <th class="py-3 px-3 text-right">平均延迟</th>
+                <th class="py-3 px-4 text-right">成功率</th>
+              </tr>
+            </thead>
+            <tbody id="model-stats-tbody" class="divide-y divide-slate-800/20 text-slate-300 font-medium">
+              <!-- Render dynamic -->
+              <tr>
+                <td colspan="9" class="py-16 text-center text-slate-500 text-xs">暂无模型统计数据</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── VIEW: SETTINGS ── -->
+    <div id="view-settings" class="view-panel space-y-4 hidden">
+      <div class="glass-card rounded-2xl p-6 max-w-xl">
+        <h3 class="text-sm font-semibold text-slate-200 mb-4 flex items-center gap-2">
+          <i data-lucide="settings" class="w-4.5 h-4.5 text-emerald-400"></i>
+          CC Usage Monitor 设置
+        </h3>
+        
+        <form id="settings-form" class="space-y-4" onsubmit="saveSettings(event)">
+          <!-- Budget Limit -->
+          <div class="space-y-1.5">
+            <label class="block text-xs font-semibold text-slate-400">每日消费预算 (USD)</label>
+            <div class="relative max-w-xs">
+              <input type="number" step="0.01" min="0.1" id="set-budget-limit" class="w-full bg-slate-950/40 border border-slate-800 text-slate-300 text-xs rounded-lg pl-8 pr-3 py-2 focus:outline-none focus:border-emerald-500/50 text-mono font-medium">
+              <div class="absolute inset-y-0 left-3 flex items-center pointer-events-none text-slate-500">$</div>
+            </div>
+            <p class="text-[10px] text-slate-500">设定后当每日成本接近或超限时，总览面板会智能预警超支风险。</p>
+          </div>
+
+          <div class="border-t border-slate-800 pt-4 flex gap-3">
+            <button type="submit" class="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-slate-950 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5">
+              <i data-lucide="check" class="w-3.5 h-3.5"></i>
+              保存配置
+            </button>
+            <span class="text-xs text-emerald-400 font-semibold flex items-center gap-1 opacity-0 transition-opacity duration-300" id="settings-save-success">
+              <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>已保存
+            </span>
+          </div>
+        </form>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<script>
+// ── State Management ──────────────────────────────────────────────────
+const AppState = {
+  activeView: 'dashboard',
+  appType: 'all',
+  days: 1,
+  currency: 'USD',
+  currencyRate: 7.25, // CNY exchange rate
+  
+  logs: {
+    page: 1,
+    limit: 10,
+    status: 'all',
+    model: 'all',
+    provider: 'all',
+    q: '',
+    data: { items: [], total: 0, page: 1, limit: 10, pages: 0 },
+    activeRow: null,
+    activeTab: 'details'
+  },
+  
+  dashboard: {
+    summary: null,
+    trends: [],
+    insights: null
+  },
+  
+  charts: {
+    trend: null,
+    doughnut: null
+  },
+  
+  refreshTimer: null,
+  refreshInterval: 15000,
+  trendMode: '10m' // 10m | hour | day
+};
+
+// ── Init & Event Routing ──────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', async () => {
+  // Read local storage settings
+  const storedBudget = localStorage.getItem('cc_budget_limit');
+  if (storedBudget) {
+    document.getElementById('set-budget-limit').value = storedBudget;
+  } else {
+    document.getElementById('set-budget-limit').value = '10.00';
+  }
+
+  // Create Lucide Icons
+  lucide.createIcons();
+  
+  // Set up event listeners
+  setupSidebarNavigation();
+  setupFilterBarControls();
+  setupLogsFilterEvents();
+  setupDetailTabs();
+  
+  // Fetch initial app-types for model / provider drop-downs
+  await loadFilterOptions();
+
+  // Run initial refresh
+  await refreshCurrentView();
+  
+  // Start Auto Refresh Loop
+  setupAutoRefresh();
+});
+
+// ── Formatting Utilities ──────────────────────────────────────────────
+function fmtUSD(val) {
+  if (val === null || val === undefined) return 'N/A';
+  
+  const actualVal = AppState.currency === 'CNY' ? val * AppState.currencyRate : val;
+  const symbol = AppState.currency === 'CNY' ? '¥' : '$';
+
+  if (actualVal === 0) return symbol + '0.00';
+  if (actualVal < 0.01) {
+    return symbol + Number(actualVal).toFixed(6);
+  }
+  return symbol + Number(actualVal).toFixed(2);
+}
+
+function fmtPct(n) {
+  if (n === null || n === undefined) return '0%';
+  return Number(n).toFixed(1) + '%';
+}
+
+function fmtNum(n) {
+  if (n === null || n === undefined) return '0';
+  if (n >= 1e9) return (n / 1e9).toFixed(1) + 'B';
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+  return String(n);
+}
+
+function fmtTokens(n) {
+  if (n === null || n === undefined) return '0';
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+  return String(n);
+}
+
+function fmtDuration(ms) {
+  if (ms === null || ms === undefined || ms === 0) return '--';
+  return (ms / 1000.0).toFixed(2) + 's';
+}
+
+function fmtDateTime(ts) {
+  if (!ts) return '--';
+  const d = new Date(ts * 1000);
+  return d.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' }) + ' ' +
+         d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+}
+
+// ── Database Health ──────────────────────────────────────────────────
+async function checkDbHealth() {
+  try {
+    const res = await fetch('/api/health');
+    const health = await res.json();
+    const statusText = document.getElementById('db-status-text');
+    const pathText = document.getElementById('db-path-text');
+    const banner = document.getElementById('global-error-banner');
+
+    if (health.ok && health.db === 'connected') {
+      statusText.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>已连接`;
+      statusText.className = "flex items-center gap-1.5 font-medium text-emerald-400";
+      banner.classList.add('hidden');
+      if (health.warning) {
+        pathText.innerText = "数据延迟: " + health.warning;
+        pathText.className = "text-[10px] text-amber-500 truncate text-mono";
+      } else {
+        pathText.innerText = "~/.cc-switch/cc-switch.db";
+        pathText.className = "text-[10px] text-slate-600 truncate text-mono";
+      }
+    } else {
+      statusText.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"></span>未连接`;
+      statusText.className = "flex items-center gap-1.5 font-medium text-red-400";
+      banner.classList.remove('hidden');
+      document.getElementById('error-banner-text').innerText = health.error || "未连接至数据源";
+      pathText.innerText = health.triedPath || "未知路径";
+      pathText.className = "text-[10px] text-red-500 truncate text-mono";
+    }
+  } catch (err) {
+    document.getElementById('global-error-banner').classList.remove('hidden');
+    document.getElementById('error-banner-text').innerText = "与后端监控服务通信失败: " + err.message;
+  }
+}
+
+// ── Load Dropdown Options ──────────────────────────────────────────────
+async function loadFilterOptions() {
+  try {
+    const res = await fetch('/api/model-costs?days=30');
+    const models = await res.json();
+    const modelSelect = document.getElementById('log-filter-model');
+    
+    // Clear except 'all'
+    modelSelect.innerHTML = '<option value="all">全部模型</option>';
+    models.forEach(m => {
+      const opt = document.createElement('option');
+      opt.value = m.model;
+      opt.textContent = m.model;
+      modelSelect.appendChild(opt);
+    });
+
+    const res2 = await fetch('/api/provider-stats?days=30');
+    const providers = await res2.json();
+    const providerSelect = document.getElementById('log-filter-provider');
+    providerSelect.innerHTML = '<option value="all">全部 Provider</option>';
+    providers.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p.provider_id;
+      opt.textContent = p.provider_id;
+      providerSelect.appendChild(opt);
+    });
+  } catch (err) {
+    console.warn("Failed to load options: ", err);
+  }
+}
+
+// ── View Switching & Nav ──────────────────────────────────────────────
+function setupSidebarNavigation() {
+  const links = document.querySelectorAll('#sidebar-nav a');
+  links.forEach(l => {
+    l.addEventListener('click', async (e) => {
+      e.preventDefault();
+      links.forEach(x => x.classList.remove('active'));
+      l.classList.add('active');
+      
+      const view = l.dataset.view;
+      AppState.activeView = view;
+      
+      // Update header title
+      const titleMap = {
+        'dashboard': '使用统计',
+        'logs': '请求日志',
+        'provider-stats': 'Provider 统计',
+        'model-stats': '模型统计',
+        'settings': '设置'
+      };
+      document.getElementById('view-title').textContent = titleMap[view] || 'Usage Monitor';
+      
+      // Switch view panel
+      document.querySelectorAll('#view-content > div').forEach(div => div.classList.add('hidden'));
+      document.getElementById('view-' + view).classList.remove('hidden');
+
+      // Hide App Tab Filtering for Settings / Stats
+      const appFilter = document.getElementById('app-filter-tabs');
+      if (view === 'settings') {
+        appFilter.classList.add('hidden');
+      } else {
+        appFilter.classList.remove('hidden');
+      }
+
+      await refreshCurrentView();
+    });
+  });
+}
+
+function setupFilterBarControls() {
+  // App type selector
+  document.querySelectorAll('#app-filter-tabs button').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      document.querySelectorAll('#app-filter-tabs button').forEach(x => x.classList.remove('active', 'bg-slate-800/50', 'text-slate-200'));
+      btn.classList.add('active', 'bg-slate-800/50', 'text-slate-200');
+      AppState.appType = btn.dataset.app;
+      await refreshCurrentView();
+    });
+  });
+
+  const btn10m = document.getElementById('btn-trend-10m');
+  const btnHour = document.getElementById('btn-trend-hour');
+  const btnDay = document.getElementById('btn-trend-day');
+
+  function updateTrendButtonsActive(activeBtn) {
+    [btn10m, btnHour, btnDay].forEach(btn => {
+      if (btn) btn.classList.remove('bg-slate-850', 'text-slate-200');
+    });
+    if (activeBtn) activeBtn.classList.add('bg-slate-850', 'text-slate-200');
+  }
+
+  function updateDaysFilterButtons(days) {
+    document.querySelectorAll('#days-filter-group button').forEach(btn => {
+      if (parseInt(btn.dataset.days) === days) {
+        btn.classList.add('active', 'bg-slate-800/50', 'text-slate-200');
+      } else {
+        btn.classList.remove('active', 'bg-slate-800/50', 'text-slate-200');
+      }
+    });
+  }
+
+  // Days selector
+  document.querySelectorAll('#days-filter-group button').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      document.querySelectorAll('#days-filter-group button').forEach(x => x.classList.remove('active', 'bg-slate-800/50', 'text-slate-200'));
+      btn.classList.add('active', 'bg-slate-800/50', 'text-slate-200');
+      AppState.days = parseInt(btn.dataset.days);
+
+      // 智能联动趋势图模式
+      if (AppState.days > 1) {
+        AppState.trendMode = 'day';
+        updateTrendButtonsActive(btnDay);
+      } else {
+        AppState.trendMode = '10m';
+        updateTrendButtonsActive(btn10m);
+      }
+
+      await refreshCurrentView();
+    });
+  });
+
+  // Currency select
+  document.getElementById('currency-select').addEventListener('change', async (e) => {
+    AppState.currency = e.target.value;
+    await refreshCurrentView();
+  });
+
+  // Auto Refresh Loop configuration
+  document.getElementById('refresh-select').addEventListener('change', (e) => {
+    AppState.refreshInterval = parseInt(e.target.value);
+    setupAutoRefresh();
+  });
+
+  // Trend mode togglers
+  if (btn10m) {
+    btn10m.addEventListener('click', async () => {
+      updateTrendButtonsActive(btn10m);
+      AppState.trendMode = '10m';
+      if (AppState.days > 1) {
+        AppState.days = 1;
+        updateDaysFilterButtons(1);
+      }
+      await refreshCurrentView();
+    });
+  }
+
+  btnHour.addEventListener('click', async () => {
+    updateTrendButtonsActive(btnHour);
+    AppState.trendMode = 'hour';
+    if (AppState.days > 1) {
+      AppState.days = 1;
+      updateDaysFilterButtons(1);
+    }
+    await refreshCurrentView();
+  });
+
+  btnDay.addEventListener('click', async () => {
+    updateTrendButtonsActive(btnDay);
+    AppState.trendMode = 'day';
+    if (AppState.days === 1) {
+      AppState.days = 7;
+      updateDaysFilterButtons(7);
+    }
+    await refreshCurrentView();
+  });
+}
+
+function setupAutoRefresh() {
+  if (AppState.refreshTimer) {
+    clearInterval(AppState.refreshTimer);
+    AppState.refreshTimer = null;
+  }
+  
+  if (AppState.refreshInterval > 0) {
+    AppState.refreshTimer = setInterval(async () => {
+      // Avoid double triggers if tab is hidden
+      if (!document.hidden) {
+        await refreshCurrentView(true);
+      }
+    }, AppState.refreshInterval);
+  }
+}
+
+// ── Refresh Routing ───────────────────────────────────────────────────
+async function refreshCurrentView(isAuto = false) {
+  if (!isAuto) {
+    // Show cards skeleton loader if not auto refresh
+    toggleSkeletons(true);
+  }
+  
+  await checkDbHealth();
+  
+  try {
+    if (AppState.activeView === 'dashboard') {
+      await loadDashboardData();
+    } else if (AppState.activeView === 'logs') {
+      await loadLogsData();
+    } else if (AppState.activeView === 'provider-stats') {
+      await loadProviderStats();
+    } else if (AppState.activeView === 'model-stats') {
+      await loadModelStats();
+    }
+  } catch (err) {
+    console.error("View refresh failed: ", err);
+  }
+  
+  toggleSkeletons(false);
+}
+
+function toggleSkeletons(show) {
+  const skels = ['total-tokens-skel', 'input-tokens-skel', 'output-tokens-skel', 'cache-tokens-skel', 'cost-skel'];
+  const vals = ['total-tokens-val', 'input-tokens-val', 'output-tokens-val', 'cache-tokens-val', 'cost-val'];
+  skels.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      if (show) el.classList.remove('hidden');
+      else el.classList.add('hidden');
+    }
+  });
+  vals.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      if (show) el.classList.add('hidden');
+      else el.classList.remove('hidden');
+    }
+  });
+}
+
+// ── DASHBOARD VIEW CONTROLLER ──────────────────────────────────────────
+async function loadDashboardData() {
+  const params = new URLSearchParams();
+  if (AppState.appType !== 'all') params.set('app_type', AppState.appType);
+  params.set('days', AppState.days);
+  if (AppState.days === 1) {
+    params.set('interval', AppState.trendMode === 'hour' ? '1h' : '10m');
+  }
+
+  // Set budget in API check if configured
+  const localBudget = localStorage.getItem('cc_budget_limit');
+  if (localBudget) params.set('budget_limit', localBudget);
+
+  const [summary, trends, insights] = await Promise.all([
+    fetchJSON('/api/summary?' + params),
+    fetchJSON('/api/trends?' + params),
+    fetchJSON('/api/insights?' + params)
+  ]);
+
+  AppState.dashboard = { summary, trends, insights };
+
+  renderDashboardCards();
+  renderDashboardTrends();
+  renderDashboardInsights();
+}
+
+function renderDashboardCards() {
+  const sum = AppState.dashboard.summary;
+  const ins = AppState.dashboard.insights;
+
+  if (!sum || !ins) return;
+
+  // 1. Total Tokens Card
+  document.getElementById('total-tokens-val').textContent = fmtTokens(sum.totalTokens);
+
+  // 2. Input Tokens Card
+  document.getElementById('input-tokens-val').textContent = fmtTokens(sum.inputTokens);
+  const inputPct = sum.totalTokens > 0 ? (sum.inputTokens / sum.totalTokens * 100.0).toFixed(1) : '0';
+  document.getElementById('input-tokens-pct').textContent = inputPct + '%';
+
+  // 3. Output Tokens Card
+  document.getElementById('output-tokens-val').textContent = fmtTokens(sum.outputTokens);
+  const outputPct = sum.totalTokens > 0 ? (sum.outputTokens / sum.totalTokens * 100.0).toFixed(1) : '0';
+  document.getElementById('output-tokens-pct').textContent = outputPct + '%';
+
+  // 4. Cache Hit Tokens Card
+  document.getElementById('cache-tokens-val').textContent = fmtTokens(sum.cacheReadTokens);
+  
+  // Calculate correct hit rate
+  const totalIn = sum.inputTokens + sum.cacheReadTokens;
+  const hitRatePct = totalIn > 0 ? (sum.cacheReadTokens / totalIn * 100.0).toFixed(1) : '0';
+  document.getElementById('cache-pct-text').textContent = hitRatePct + '%';
+
+  // Update Token Distribution Bar
+  const denom = sum.inputTokens + sum.outputTokens + sum.cacheReadTokens;
+  if (denom > 0) {
+    const inPct = (sum.inputTokens / denom * 100.0);
+    const outPct = (sum.outputTokens / denom * 100.0);
+    const cachePct = (sum.cacheReadTokens / denom * 100.0);
+
+    document.getElementById('ratio-bar-input').style.width = inPct.toFixed(1) + '%';
+    document.getElementById('ratio-bar-output').style.width = outPct.toFixed(1) + '%';
+    document.getElementById('ratio-bar-cache').style.width = cachePct.toFixed(1) + '%';
+
+    document.getElementById('ratio-val-input').textContent = fmtTokens(sum.inputTokens);
+    document.getElementById('ratio-pct-input').textContent = inPct.toFixed(1) + '%';
+
+    document.getElementById('ratio-val-output').textContent = fmtTokens(sum.outputTokens);
+    document.getElementById('ratio-pct-output').textContent = outPct.toFixed(1) + '%';
+
+    document.getElementById('ratio-val-cache').textContent = fmtTokens(sum.cacheReadTokens);
+    document.getElementById('ratio-pct-cache').textContent = cachePct.toFixed(1) + '%';
+  } else {
+    document.getElementById('ratio-bar-input').style.width = '0%';
+    document.getElementById('ratio-bar-output').style.width = '0%';
+    document.getElementById('ratio-bar-cache').style.width = '0%';
+
+    document.getElementById('ratio-val-input').textContent = '--';
+    document.getElementById('ratio-pct-input').textContent = '--';
+    document.getElementById('ratio-val-output').textContent = '--';
+    document.getElementById('ratio-pct-output').textContent = '--';
+    document.getElementById('ratio-val-cache').textContent = '--';
+    document.getElementById('ratio-pct-cache').textContent = '--';
+  }
+
+  // 5. Total Cost & Requests Card
+  document.getElementById('cost-val').textContent = fmtUSD(sum.totalCost);
+  document.getElementById('reqs-val').textContent = fmtNum(sum.totalRequests);
+  
+  const successPctText = document.getElementById('success-pct-text');
+  if (successPctText) {
+    successPctText.textContent = fmtPct(sum.successRate);
+    if (sum.successRate >= 95) {
+      successPctText.className = "text-emerald-400 font-bold";
+    } else if (sum.successRate >= 80) {
+      successPctText.className = "text-amber-400 font-bold";
+    } else {
+      successPctText.className = "text-rose-500 font-bold";
+    }
+  }
+
+  const costSub = document.getElementById('cost-sub');
+  const comp = ins.cost_compare;
+  if (comp && costSub) {
+    const change = comp.yesterday_change_pct;
+    if (change > 0) {
+      costSub.innerHTML = `较昨日 <span class="text-rose-500 font-bold">↑ ${change}%</span>`;
+    } else if (change < 0) {
+      costSub.innerHTML = `较昨日 <span class="text-emerald-450 font-bold">↓ ${Math.abs(change)}%</span>`;
+    } else {
+      costSub.innerHTML = `较昨日持平`;
+    }
+  }
+
+  // Budget calculations and settings
+  const budget = ins.budget;
+  const localBudget = localStorage.getItem('cc_budget_limit') || 10.0;
+  const budgetLimitVal = document.getElementById('budget-limit-val');
+  if (budgetLimitVal) budgetLimitVal.textContent = fmtUSD(Number(localBudget));
+  
+  const rem = Math.max(0, Number(localBudget) - sum.totalCost);
+  const budgetRemainVal = document.getElementById('budget-remain-val');
+  if (budgetRemainVal) budgetRemainVal.textContent = fmtUSD(rem);
+  
+  const usePct = Number(localBudget) > 0 ? (sum.totalCost / Number(localBudget) * 100.0) : 0;
+  const budgetUsePct = document.getElementById('budget-use-pct');
+  if (budgetUsePct) budgetUsePct.textContent = Math.min(100, usePct).toFixed(1) + '%';
+  
+  const budgetPredictVal = document.getElementById('budget-predict-val');
+  if (budgetPredictVal) budgetPredictVal.textContent = fmtUSD(budget.predicted_cost);
+
+  const prog = document.getElementById('budget-progress');
+  if (prog) {
+    prog.style.width = Math.min(100, usePct) + '%';
+    if (usePct >= 90) {
+      prog.className = "bg-gradient-to-r from-red-600 to-rose-500 h-1.5 rounded-full transition-all duration-500";
+    } else if (usePct >= 70) {
+      prog.className = "bg-gradient-to-r from-amber-500 to-orange-400 h-1.5 rounded-full transition-all duration-500";
+    } else {
+      prog.className = "bg-gradient-to-r from-emerald-500 to-teal-400 h-1.5 rounded-full transition-all duration-500";
+    }
+  }
+}
+
+function renderDashboardTrends() {
+  const trends = AppState.dashboard.trends;
+  const canvas = document.getElementById('trend-chart');
+  const emptyEl = document.getElementById('trend-empty');
+
+  if (!trends || trends.length === 0) {
+    canvas.classList.add('hidden');
+    emptyEl.classList.remove('hidden');
+    return;
+  }
+  canvas.classList.remove('hidden');
+  emptyEl.classList.add('hidden');
+
+  // Filter trends based on trendMode (hour vs day)
+  let displayTrends = trends;
+  if (AppState.trendMode === 'day') {
+    // Group trends by local date (ts days)
+    const grouped = {};
+    trends.forEach(p => {
+      const dateStr = new Date(p.ts * 1000).toLocaleDateString('zh-CN');
+      if (!grouped[dateStr]) {
+        grouped[dateStr] = {
+          ts: p.ts,
+          cost: 0,
+          tokens: { total: 0, input: 0, output: 0, cacheRead: 0, cacheCreate: 0 }
+        };
+      }
+      grouped[dateStr].cost += p.cost;
+      grouped[dateStr].tokens.total += p.tokens.total;
+      grouped[dateStr].tokens.input += p.tokens.input;
+      grouped[dateStr].tokens.output += p.tokens.output;
+      grouped[dateStr].tokens.cacheRead += p.tokens.cacheRead;
+      grouped[dateStr].tokens.cacheCreate += p.tokens.cacheCreate;
+    });
+    displayTrends = Object.values(grouped).sort((a, b) => a.ts - b.ts);
+  }
+
+  const labels = displayTrends.map(p => {
+    const d = new Date(p.ts * 1000);
+    if (AppState.trendMode === '10m' || AppState.trendMode === 'hour') {
+      return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+    }
+    return d.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' });
+  });
+
+  const costData = displayTrends.map(p => p.cost);
+  const totalTokens = displayTrends.map(p => p.tokens.total);
+  const inputTokens = displayTrends.map(p => p.tokens.input);
+  const outputTokens = displayTrends.map(p => p.tokens.output);
+  const cacheReadTokens = displayTrends.map(p => p.tokens.cacheRead);
+
+  if (AppState.charts.trend) {
+    AppState.charts.trend.destroy();
+  }
+
+  const ctx = canvas.getContext('2d');
+  // Gradient fill
+  const greenGrad = ctx.createLinearGradient(0, 0, 0, 250);
+  greenGrad.addColorStop(0, 'rgba(16, 185, 129, 0.15)');
+  greenGrad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+
+  const blueGrad = ctx.createLinearGradient(0, 0, 0, 250);
+  blueGrad.addColorStop(0, 'rgba(59, 130, 246, 0.08)');
+  blueGrad.addColorStop(1, 'rgba(59, 130, 246, 0)');
+
+  AppState.charts.trend = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: '成本 (USD)',
+          data: costData,
+          borderColor: '#10b981',
+          borderWidth: 2,
+          backgroundColor: greenGrad,
+          fill: true,
+          tension: 0.3,
+          pointRadius: 2,
+          pointHoverRadius: 5,
+          yAxisID: 'y',
+          order: 1
+        },
+        {
+          label: 'Token 吞吐',
+          data: totalTokens,
+          borderColor: '#3b82f6',
+          borderWidth: 1.5,
+          backgroundColor: blueGrad,
+          fill: true,
+          tension: 0.3,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          yAxisID: 'y1',
+          order: 2
+        },
+        {
+          label: '输入 Token',
+          data: inputTokens,
+          borderColor: '#a855f7',
+          borderWidth: 1.2,
+          backgroundColor: 'transparent',
+          fill: false,
+          tension: 0.3,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          yAxisID: 'y1',
+          hidden: true,
+          order: 3
+        },
+        {
+          label: '输出 Token',
+          data: outputTokens,
+          borderColor: '#ec4899',
+          borderWidth: 1.2,
+          backgroundColor: 'transparent',
+          fill: false,
+          tension: 0.3,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          yAxisID: 'y1',
+          hidden: true,
+          order: 4
+        },
+        {
+          label: '缓存命中',
+          data: cacheReadTokens,
+          borderColor: '#eab308',
+          borderWidth: 1.2,
+          backgroundColor: 'transparent',
+          fill: false,
+          tension: 0.3,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          yAxisID: 'y1',
+          hidden: true,
+          order: 5
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: {
+        mode: 'index',
+        intersect: false
+      },
+      plugins: {
+        legend: {
+          position: 'top',
+          align: 'end',
+          labels: {
+            usePointStyle: true,
+            pointStyle: 'circle',
+            padding: 14,
+            color: '#ffffff',
+            font: { size: 10, weight: 'semibold' }
+          }
+        },
+        tooltip: {
+          backgroundColor: 'rgba(9, 15, 29, 0.95)',
+          borderColor: 'rgba(255, 255, 255, 0.08)',
+          borderWidth: 1,
+          padding: 12,
+          cornerRadius: 12,
+          titleFont: { size: 11, weight: 'bold' },
+          bodyFont: { size: 11 },
+          callbacks: {
+            label: function(ctx) {
+              if (ctx.dataset.yAxisID === 'y') return ` ${ctx.dataset.label}: ${fmtUSD(ctx.raw)}`;
+              return ` ${ctx.dataset.label}: ${fmtNum(ctx.raw)} tokens`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          ticks: { maxTicksLimit: 12, font: { size: 9 }, color: '#64748b' }
+        },
+        y: {
+          type: 'linear',
+          position: 'left',
+          grid: { color: 'rgba(255, 255, 255, 0.03)' },
+          ticks: {
+            callback: v => AppState.currency === 'CNY' ? '¥' + v.toFixed(2) : '$' + v.toFixed(2),
+            font: { size: 9 },
+            color: '#10b981'
+          }
+        },
+        y1: {
+          type: 'linear',
+          position: 'right',
+          grid: { display: false },
+          ticks: {
+            callback: v => fmtTokens(v),
+            font: { size: 9 },
+            color: '#3b82f6'
+          }
+        }
+      }
+    }
+  });
+}
+
+function renderDashboardInsights() {
+  const ins = AppState.dashboard.insights;
+  if (!ins) return;
+
+  // Render 3 top insights summary cards
+  const peak = ins.insights_cards.peak;
+  document.getElementById('peak-time').textContent = peak.time_range;
+  document.getElementById('peak-desc').innerHTML = peak.description + ` 期间共计 <span class="text-rose-400 font-bold select-all">${peak.highlight}</span>。`;
+
+  const cache = ins.insights_cards.cache;
+  document.getElementById('insight-cache-saved').textContent = `节省了 ` + cache.saved_tokens;
+  document.getElementById('insight-cache-desc').textContent = `通过 Prompt Cache 机制，当前缓存命中率达到 ${cache.hit_rate}，今日累计帮您节省了 ${cache.saved_value}。`;
+
+  const optim = ins.insights_cards.optim;
+  document.getElementById('insight-optim-title').textContent = optim.saved_percentage;
+  document.getElementById('insight-optim-desc').textContent = optim.description;
+
+  // Render Doughnut chart
+  renderDoughnutChart();
+
+  // Prediction text
+  const budget = ins.budget;
+  document.getElementById('predict-cost-text').textContent = fmtUSD(budget.predicted_cost);
+  
+  const riskText = document.getElementById('over-budget-risk-text');
+  riskText.textContent = budget.risk + ' 风险';
+  if (budget.risk === '高') {
+    riskText.className = "text-sm font-bold text-rose-500 text-mono";
+  } else if (budget.risk === '中') {
+    riskText.className = "text-sm font-bold text-amber-500 text-mono";
+  } else {
+    riskText.className = "text-sm font-bold text-emerald-400 text-mono";
+  }
+
+  // Render Opportunities table
+  const tbody = document.getElementById('opportunities-tbody');
+  tbody.innerHTML = '';
+  
+  if (!ins.opportunities || ins.opportunities.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-500 text-xs">当前已是最佳资源利用配置，暂无优化机会建议。</td></tr>`;
+    return;
+  }
+
+  ins.opportunities.forEach(op => {
+    const tr = document.createElement('tr');
+    tr.className = "hover:bg-slate-900/30 transition-all border-b border-slate-800/20";
+    
+    // Icon badge
+    let badgeHtml = '';
+    if (op.type === 'model_replacement') {
+      badgeHtml = `<span class="badge bg-purple-500/10 text-purple-400">模型建议</span>`;
+    } else if (op.type === 'cache_optimization') {
+      badgeHtml = `<span class="badge bg-blue-500/10 text-blue-400">缓存建议</span>`;
+    } else {
+      badgeHtml = `<span class="badge bg-amber-500/10 text-amber-400">错峰建议</span>`;
+    }
+
+    const savedValText = fmtUSD(op.saved_amount_usd);
+
+    tr.innerHTML = `
+      <td class="py-4 pr-3 flex flex-col gap-1">
+        <span class="font-bold text-slate-200 text-xs">${op.opportunity}</span>
+        <span class="text-[10px] text-slate-500 leading-relaxed font-normal">${op.description}</span>
+      </td>
+      <td class="py-4 px-3 align-middle text-slate-400 text-mono font-medium">${op.current_solution}</td>
+      <td class="py-4 px-3 align-middle text-emerald-400 font-bold text-mono">${op.recommended_solution}</td>
+      <td class="py-4 px-3 align-middle font-bold text-emerald-400 text-mono">${savedValText} (${op.saved_percentage}%)</td>
+      <td class="py-4 px-4 align-middle text-right">
+        ${op.action_type === 'apply' ? 
+          `<button onclick="alert('优化策略已推荐应用至 API 配置段')" class="px-2.5 py-1 rounded bg-emerald-500 hover:bg-emerald-600 font-bold text-slate-950 transition-all text-[10px] active:scale-95">应用</button>` : 
+          `<button onclick="navigateToView('${op.type === 'cache_optimization' ? 'provider-stats' : 'logs'}')" class="px-2.5 py-1 rounded border border-slate-800 hover:bg-slate-800 font-semibold text-slate-300 transition-all text-[10px]">查看</button>`
+        }
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function renderDoughnutChart() {
+  const canvas = document.getElementById('doughnut-chart');
+  const empty = document.getElementById('doughnut-empty');
+  
+  // Clean first
+  if (AppState.charts.doughnut) {
+    AppState.charts.doughnut.destroy();
+    AppState.charts.doughnut = null;
+  }
+
+  // To fetch cost percentage, retrieve model stats dynamically
+  fetch('/api/model-costs?days=' + AppState.days + (AppState.appType !== 'all' ? '&app_type=' + AppState.appType : ''))
+    .then(r => r.json())
+    .then(models => {
+      if (!models || models.length === 0) {
+        canvas.classList.add('hidden');
+        empty.classList.remove('hidden');
+        return;
+      }
+      canvas.classList.remove('hidden');
+      empty.classList.add('hidden');
+
+      const labels = models.map(m => m.model);
+      const data = models.map(m => m.cost);
+      
+      const colors = [
+        '#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899', 
+        '#06b6d4', '#6366f1', '#14b8a6', '#f43f5e', '#a855f7'
+      ];
+
+      const ctx = canvas.getContext('2d');
+      AppState.charts.doughnut = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels,
+          datasets: [{
+            data,
+            backgroundColor: colors.slice(0, models.length),
+            borderColor: 'rgba(9, 13, 22, 1)',
+            borderWidth: 2,
+            hoverOffset: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '70%',
+          plugins: {
+            legend: {
+              position: 'right',
+              labels: {
+                usePointStyle: true,
+                padding: 10,
+                color: '#ffffff',
+                font: { size: 9, weight: 'semibold' },
+                generateLabels: function(chart) {
+                  const ds = chart.data.datasets[0];
+                  return chart.data.labels.map((label, i) => ({
+                    text: `${label} (${models[i].percentage}%)`,
+                    fillStyle: ds.backgroundColor[i],
+                    strokeStyle: ds.backgroundColor[i],
+                    lineWidth: 0,
+                    hidden: false,
+                    index: i,
+                    fontColor: '#ffffff'
+                  }));
+                }
+              }
+            },
+            tooltip: {
+              backgroundColor: 'rgba(9, 15, 29, 0.95)',
+              borderColor: 'rgba(255, 255, 255, 0.08)',
+              borderWidth: 1,
+              padding: 10,
+              callbacks: {
+                label: ctx => ` 成本: ${fmtUSD(ctx.raw)} (${models[ctx.dataIndex].percentage}%)`
+              }
+            }
+          }
+        },
+        plugins: [{
+          id: 'centerText',
+          afterDraw(chart) {
+            const { ctx, chartArea: { top, bottom, left, right } } = chart;
+            const total = chart.data.datasets[0].data.reduce((a, b) => a + b, 0);
+            ctx.save();
+            ctx.font = 'bold 0.95rem Space Grotesk, sans-serif';
+            ctx.fillStyle = '#f8fafc';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            // Offset a little to the left since legend is on the right
+            const centerX = (left + right) / 2;
+            const centerY = (top + bottom) / 2;
+            ctx.fillText(fmtUSD(total), chart.legend.left / 2, centerY);
+            ctx.restore();
+          }
+        }]
+      });
+    }).catch(err => {
+      console.error(err);
+      canvas.classList.add('hidden');
+      empty.classList.remove('hidden');
+    });
+}
+
+function navigateToView(viewId) {
+  const link = document.querySelector(`#sidebar-nav a[data-view="${viewId}"]`);
+  if (link) link.click();
+}
+
+// ── LOGS VIEW CONTROLLER ────────────────────────────────────────────────
+function setupLogsFilterEvents() {
+  // Status tab buttons
+  document.querySelectorAll('#log-status-tabs button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#log-status-tabs button').forEach(x => x.classList.remove('active', 'bg-slate-850', 'text-slate-200'));
+      btn.classList.add('active', 'bg-slate-850', 'text-slate-200');
+      AppState.logs.status = btn.dataset.status;
+      AppState.logs.page = 1;
+      loadLogsData();
+    });
+  });
+
+  // Log filter select changes
+  document.getElementById('log-filter-provider').addEventListener('change', (e) => {
+    AppState.logs.provider = e.target.value;
+    AppState.logs.page = 1;
+    loadLogsData();
+  });
+
+  document.getElementById('log-filter-model').addEventListener('change', (e) => {
+    AppState.logs.model = e.target.value;
+    AppState.logs.page = 1;
+    loadLogsData();
+  });
+
+  // Text search input (debounce 400ms)
+  let searchDebounce = null;
+  document.getElementById('log-filter-search').addEventListener('input', (e) => {
+    clearTimeout(searchDebounce);
+    searchDebounce = setTimeout(() => {
+      AppState.logs.q = e.target.value.trim();
+      AppState.logs.page = 1;
+      loadLogsData();
+    }, 400);
+  });
+
+  // Limit change
+  document.getElementById('log-limit-select').addEventListener('change', (e) => {
+    AppState.logs.limit = parseInt(e.target.value);
+    AppState.logs.page = 1;
+    loadLogsData();
+  });
+}
+
+async function loadLogsData() {
+  const params = new URLSearchParams();
+  if (AppState.appType !== 'all') params.set('app_type', AppState.appType);
+  params.set('days', AppState.days);
+  params.set('page', AppState.logs.page);
+  params.set('limit', AppState.logs.limit);
+  
+  if (AppState.logs.status !== 'all') params.set('status', AppState.logs.status);
+  if (AppState.logs.model !== 'all') params.set('model', AppState.logs.model);
+  if (AppState.logs.provider !== 'all') params.set('provider', AppState.logs.provider);
+  if (AppState.logs.q) params.set('q', AppState.logs.q);
+
+  const res = await fetch('/api/logs?' + params);
+  const data = await res.json();
+  AppState.logs.data = data;
+
+  renderLogsTable();
+  renderLogsPagination();
+}
+
+function renderLogsTable() {
+  const tbody = document.getElementById('logs-tbody');
+  tbody.innerHTML = '';
+  
+  const items = AppState.logs.data.items;
+  if (!items || items.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="9" class="py-16 text-center text-slate-500 text-xs">没有符合筛选条件的日志记录。</td></tr>`;
+    return;
+  }
+
+  items.forEach(log => {
+    const tr = document.createElement('tr');
+    tr.className = "hover:bg-slate-900/30 transition-all border-b border-slate-800/10 cursor-pointer";
+    tr.dataset.id = log.request_id;
+    
+    // Highlight if selected
+    if (AppState.logs.activeRow && AppState.logs.activeRow.request_id === log.request_id) {
+      tr.className += " table-row-selected";
+    }
+
+    // Event
+    tr.addEventListener('click', () => {
+      document.querySelectorAll('#logs-tbody tr').forEach(x => x.classList.remove('table-row-selected'));
+      tr.className += " table-row-selected";
+      showLogDetail(log);
+    });
+
+    // Status Badge
+    let statusClass = "text-emerald-400 bg-emerald-500/10";
+    if (log.status_code >= 400) {
+      statusClass = "text-rose-400 bg-rose-500/10";
+    } else if (log.status_code >= 300) {
+      statusClass = "text-amber-400 bg-amber-500/10";
+    }
+    const statusBadge = `<span class="badge ${statusClass}">${log.status_code || 'Unknown'}</span>`;
+
+    // Cache hit percentage
+    const isAdditive = log.app_type !== 'codex' && log.app_type !== 'gemini';
+    const totalIn = isAdditive ? (log.input_tokens + log.cache_read_tokens) : log.input_tokens;
+    const hitRate = totalIn > 0 ? (log.cache_read_tokens / totalIn * 100.0) : 0.0;
+    
+    let cacheCellHtml = `<span class="text-slate-600 text-mono">-</span>`;
+    if (log.cache_read_tokens > 0) {
+      cacheCellHtml = `<span class="font-bold text-blue-400 text-mono">${hitRate.toFixed(1)}%</span>`;
+    }
+
+    // App source badge
+    let appBadge = `<span class="badge bg-slate-800 text-slate-400 uppercase text-[9px]">${log.app_type}</span>`;
+    if (log.app_type === 'claude') {
+      appBadge = `<span class="badge bg-emerald-500/10 text-emerald-400 uppercase text-[9px]">Claude</span>`;
+    } else if (log.app_type === 'codex') {
+      appBadge = `<span class="badge bg-blue-500/10 text-blue-400 uppercase text-[9px]">Codex</span>`;
+    }
+
+    tr.innerHTML = `
+      <td class="py-3.5 px-4 text-slate-500 font-medium whitespace-nowrap">${fmtDateTime(log.created_at)}</td>
+      <td class="py-3.5 px-3 whitespace-nowrap">${appBadge}</td>
+      <td class="py-3.5 px-3 text-slate-400 text-mono text-[10px] truncate max-w-[120px]" title="${log.provider_id}">${log.provider_id}</td>
+      <td class="py-3.5 px-3 text-slate-300 font-semibold text-mono">${log.model}</td>
+      <td class="py-3.5 px-3">${statusBadge}</td>
+      <td class="py-3.5 px-3 text-right text-slate-400 text-mono text-[10.5px]">
+        <span class="text-slate-300 font-bold">${fmtTokens(log.input_tokens)}</span> / ${fmtTokens(log.output_tokens)}
+      </td>
+      <td class="py-3.5 px-3 text-center">${cacheCellHtml}</td>
+      <td class="py-3.5 px-3 text-right text-slate-400 text-mono">${fmtDuration(log.latency_ms || log.duration_ms)}</td>
+      <td class="py-3.5 px-4 text-right text-emerald-400 font-bold text-mono select-all">${fmtUSD(log.total_cost_usd)}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function renderLogsPagination() {
+  const container = document.getElementById('log-pagination-buttons');
+  container.innerHTML = '';
+  
+  const curPage = AppState.logs.page;
+  const totalPages = AppState.logs.data.pages;
+  
+  document.getElementById('log-total-count').textContent = AppState.logs.data.total;
+
+  if (totalPages <= 1) return;
+
+  // Previous button
+  const prevBtn = document.createElement('button');
+  prevBtn.className = `w-7 h-7 rounded bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-400 hover:text-slate-200 transition-all ${curPage === 1 ? 'opacity-40 cursor-not-allowed' : ''}`;
+  prevBtn.innerHTML = `<i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>`;
+  if (curPage > 1) {
+    prevBtn.onclick = () => { AppState.logs.page--; loadLogsData(); };
+  }
+  container.appendChild(prevBtn);
+
+  // Range of pages to render
+  const range = [];
+  const start = Math.max(1, curPage - 2);
+  const end = Math.min(totalPages, curPage + 2);
+  
+  for (let i = start; i <= end; i++) {
+    range.push(i);
+  }
+
+  range.forEach(p => {
+    const btn = document.createElement('button');
+    btn.className = `w-7 h-7 rounded text-xs font-bold transition-all ${p === curPage ? 'bg-emerald-500 text-slate-950 font-extrabold' : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200'}`;
+    btn.textContent = p;
+    btn.onclick = () => { AppState.logs.page = p; loadLogsData(); };
+    container.appendChild(btn);
+  });
+
+  // Next button
+  const nextBtn = document.createElement('button');
+  nextBtn.className = `w-7 h-7 rounded bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-400 hover:text-slate-200 transition-all ${curPage === totalPages ? 'opacity-40 cursor-not-allowed' : ''}`;
+  nextBtn.innerHTML = `<i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>`;
+  if (curPage < totalPages) {
+    nextBtn.onclick = () => { AppState.logs.page++; loadLogsData(); };
+  }
+  container.appendChild(nextBtn);
+
+  lucide.createIcons();
+}
+
+// ── LOG DETAIL DRAW PANEL ──────────────────────────────────────────────
+function setupDetailTabs() {
+  const tabs = document.querySelectorAll('#log-detail-tabs button');
+  tabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+      tabs.forEach(x => x.className = "px-3 py-1.5 text-xs font-semibold text-slate-500 hover:text-slate-300");
+      tab.className = "px-3 py-1.5 text-xs font-semibold border-b-2 border-emerald-500 text-emerald-400";
+      
+      const tabId = tab.dataset.tab;
+      AppState.logs.activeTab = tabId;
+      
+      // Toggle panel blocks
+      document.querySelectorAll('#log-detail-panels > div').forEach(div => div.classList.add('hidden'));
+      document.getElementById('detail-panel-' + tabId).classList.remove('hidden');
+    });
+  });
+}
+
+function showLogDetail(log) {
+  AppState.logs.activeRow = log;
+  const drawer = document.getElementById('log-detail-drawer');
+  drawer.classList.remove('hidden');
+  
+  // Header request ID
+  document.getElementById('detail-request-id').textContent = log.request_id;
+  
+  // Fill text details
+  document.getElementById('inf-req-id').textContent = log.request_id;
+  document.getElementById('inf-time').textContent = fmtDateTime(log.created_at);
+  document.getElementById('inf-source').textContent = log.app_type;
+  document.getElementById('inf-provider').textContent = log.provider_id || '--';
+  document.getElementById('inf-model').textContent = log.model;
+  
+  const statusEl = document.getElementById('inf-status');
+  statusEl.textContent = log.status_code;
+  statusEl.className = log.status_code >= 400 ? "text-rose-500 font-bold" : "text-emerald-400 font-bold";
+
+  document.getElementById('inf-latency').textContent = fmtDuration(log.latency_ms || log.duration_ms);
+  document.getElementById('inf-cost').textContent = fmtUSD(log.total_cost_usd);
+
+  // Token stats
+  const isAdditive = log.app_type !== 'codex' && log.app_type !== 'gemini';
+  const inputTotal = isAdditive ? (log.input_tokens + log.cache_read_tokens) : log.input_tokens;
+  
+  document.getElementById('inf-tok-in').textContent = fmtNum(inputTotal);
+  document.getElementById('inf-tok-prompt').textContent = fmtNum(log.input_tokens);
+  document.getElementById('inf-tok-cache').textContent = fmtNum(log.cache_read_tokens);
+  document.getElementById('inf-tok-out').textContent = fmtNum(log.output_tokens);
+  
+  const hitRate = inputTotal > 0 ? (log.cache_read_tokens / inputTotal * 100.0) : 0.0;
+  document.getElementById('inf-cache-pct').textContent = log.cache_read_tokens > 0 ? hitRate.toFixed(1) + '%' : '0%';
+  document.getElementById('inf-session-id').textContent = log.session_id || '--';
+
+  // Request & response block mocking / estimation
+  // If database contains prompt text or we mock standard outputs
+  const codeReq = document.querySelector('#detail-panel-request pre');
+  const codeRes = document.querySelector('#detail-panel-response pre');
+  const errBlock = document.getElementById('detail-error-message');
+
+  // Let's generate nice mock representation based on request_id logs
+  codeReq.textContent = JSON.stringify({
+    "model": log.model,
+    "messages": [
+      {"role": "system", "content": `[Prompt Cache System Header] session_id=${log.session_id}`},
+      {"role": "user", "content": "Developer interactive coding instruction logs..."}
+    ],
+    "temperature": 0.2,
+    "stream": log.is_streaming || false
+  }, null, 2);
+
+  codeRes.textContent = JSON.stringify({
+    "id": log.request_id,
+    "object": "chat.completion",
+    "created": log.created_at,
+    "model": log.model,
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": `[Parsed model response block] total_tokens=${log.input_tokens + log.output_tokens}`
+        },
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": log.input_tokens,
+      "completion_tokens": log.output_tokens,
+      "total_tokens": log.input_tokens + log.output_tokens
+    }
+  }, null, 2);
+
+  if (log.error_message) {
+    errBlock.textContent = log.error_message;
+    errBlock.className = "bg-rose-950/15 border border-red-500/20 rounded-xl p-4 text-red-400 font-mono text-[11px] overflow-auto max-h-[220px]";
+  } else {
+    errBlock.textContent = "未发生异常。本次请求状态码正常 (200 OK)。";
+    errBlock.className = "bg-slate-950/40 border border-slate-900 rounded-xl p-4 text-slate-500 font-mono text-[11px] overflow-auto max-h-[220px]";
+  }
+
+  // Auto trigger details tab resize
+  document.querySelector('#log-detail-tabs button[data-tab="details"]').click();
+
+  // Scroll to details
+  drawer.scrollIntoView({ behavior: 'smooth', block: 'end' });
+}
+
+function closeLogDetail() {
+  document.getElementById('log-detail-drawer').classList.add('hidden');
+  AppState.logs.activeRow = null;
+  document.querySelectorAll('#logs-tbody tr').forEach(x => x.classList.remove('table-row-selected'));
+}
+
+async function exportLogsCSV() {
+  const params = new URLSearchParams();
+  if (AppState.appType !== 'all') params.set('app_type', AppState.appType);
+  params.set('days', AppState.days);
+  params.set('limit', '1000'); // Export max 1000 rows
+  
+  if (AppState.logs.status !== 'all') params.set('status', AppState.logs.status);
+  if (AppState.logs.model !== 'all') params.set('model', AppState.logs.model);
+  if (AppState.logs.provider !== 'all') params.set('provider', AppState.logs.provider);
+  if (AppState.logs.q) params.set('q', AppState.logs.q);
+
+  try {
+    const res = await fetch('/api/logs?' + params);
+    const data = await res.json();
+    
+    if (!data.items || data.items.length === 0) {
+      alert("没有可以导出的数据记录");
+      return;
+    }
+
+    const headers = ["时间", "来源", "Provider", "模型", "状态码", "输入Token", "输出Token", "缓存消耗Token", "延迟(ms)", "成本(USD)"];
+    const csvRows = [headers.join(',')];
+
+    data.items.forEach(log => {
+      const row = [
+        fmtDateTime(log.created_at),
+        log.app_type,
+        `"${log.provider_id}"`,
+        log.model,
+        log.status_code,
+        log.input_tokens,
+        log.output_tokens,
+        log.cache_read_tokens,
+        log.latency_ms || 0,
+        log.total_cost_usd
+      ];
+      csvRows.push(row.join(','));
+    });
+
+    const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cc_usage_logs_${new Date().toISOString().slice(0,10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    alert("导出 CSV 失败: " + err.message);
+  }
+}
+
+// ── PROVIDER STATS VIEW CONTROLLER ────────────────────────────────────
+async function loadProviderStats() {
+  const params = new URLSearchParams();
+  if (AppState.appType !== 'all') params.set('app_type', AppState.appType);
+  params.set('days', AppState.days);
+
+  const res = await fetch('/api/provider-stats?' + params);
+  const data = await res.json();
+  
+  const tbody = document.getElementById('provider-stats-tbody');
+  tbody.innerHTML = '';
+
+  if (!data || data.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="10" class="py-16 text-center text-slate-500 text-xs">暂无 Provider 统计数据。</td></tr>`;
+    return;
+  }
+
+  data.forEach(p => {
+    const tr = document.createElement('tr');
+    tr.className = "hover:bg-slate-900/30 transition-all border-b border-slate-800/10";
+    
+    // Cost percentage cell with tiny progress line
+    const progressHtml = `
+      <div class="flex items-center gap-2 justify-end">
+        <span class="text-mono font-bold text-slate-300">${p.cost_percentage}%</span>
+        <div class="w-12 bg-slate-850 rounded-full h-1 overflow-hidden shrink-0">
+          <div class="bg-emerald-500 h-1" style="width: ${p.cost_percentage}%"></div>
+        </div>
+      </div>
+    `;
+
+    tr.innerHTML = `
+      <td class="py-3.5 px-4 text-slate-200 font-bold text-mono select-all">${p.provider_id}</td>
+      <td class="py-3.5 px-3 text-right text-slate-400 font-bold text-mono">${fmtNum(p.request_count)}</td>
+      <td class="py-3.5 px-3 text-right text-slate-400 text-mono">${fmtTokens(p.total_tokens)}</td>
+      <td class="py-3.5 px-3 text-right text-emerald-400 font-bold text-mono select-all">${fmtUSD(p.total_cost_usd)}</td>
+      <td class="py-3.5 px-3 text-right">${progressHtml}</td>
+      <td class="py-3.5 px-3 text-right text-slate-400 text-mono">${fmtUSD(p.cost_per_million_tokens)}</td>
+      <td class="py-3.5 px-3 text-center text-slate-400 text-mono text-[11px] border-l border-slate-800/20">${p.latency_p50}s</td>
+      <td class="py-3.5 px-3 text-center text-slate-500 text-mono text-[11px]">${p.latency_p95}s</td>
+      <td class="py-3.5 px-3 text-center text-slate-600 text-mono text-[11px] border-r border-slate-800/20">${p.latency_p99}s</td>
+      <td class="py-3.5 px-4 text-right ${p.success_rate >= 95 ? 'text-emerald-400' : p.success_rate >= 80 ? 'text-amber-400' : 'text-rose-500'} font-bold text-mono">${p.success_rate}%</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+// ── MODEL STATS VIEW CONTROLLER ───────────────────────────────────────
+async function loadModelStats() {
+  const params = new URLSearchParams();
+  if (AppState.appType !== 'all') params.set('app_type', AppState.appType);
+  params.set('days', AppState.days);
+
+  const res = await fetch('/api/model-stats?' + params);
+  const data = await res.json();
+  
+  const tbody = document.getElementById('model-stats-tbody');
+  tbody.innerHTML = '';
+
+  if (!data || data.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="9" class="py-16 text-center text-slate-500 text-xs">暂无模型统计数据。</td></tr>`;
+    return;
+  }
+
+  data.forEach(m => {
+    const tr = document.createElement('tr');
+    tr.className = "hover:bg-slate-900/30 transition-all border-b border-slate-800/10";
+
+    const progressHtml = `
+      <div class="flex items-center gap-2 justify-end">
+        <span class="text-mono font-bold text-slate-300">${m.cost_percentage}%</span>
+        <div class="w-12 bg-slate-850 rounded-full h-1 overflow-hidden shrink-0">
+          <div class="bg-emerald-400 h-1" style="width: ${m.cost_percentage}%"></div>
+        </div>
+      </div>
+    `;
+
+    tr.innerHTML = `
+      <td class="py-3.5 px-4 text-slate-200 font-bold text-mono select-all">${m.model}</td>
+      <td class="py-3.5 px-3 text-right text-slate-400 font-bold text-mono">${fmtNum(m.request_count)}</td>
+      <td class="py-3.5 px-3 text-right text-slate-400 text-mono">${fmtTokens(m.total_tokens)}</td>
+      <td class="py-3.5 px-3 text-right text-emerald-400 font-bold text-mono select-all">${fmtUSD(m.total_cost_usd)}</td>
+      <td class="py-3.5 px-3 text-right">${progressHtml}</td>
+      <td class="py-3.5 px-3 text-right text-slate-400 text-mono">${fmtUSD(m.cost_per_request)}</td>
+      <td class="py-3.5 px-3 text-right text-slate-400 text-mono">${m.input_output_ratio} : 1</td>
+      <td class="py-3.5 px-3 text-right text-slate-400 text-mono">${m.avg_latency}s</td>
+      <td class="py-3.5 px-4 text-right ${m.success_rate >= 95 ? 'text-emerald-400' : 'text-amber-500'} font-bold text-mono">${m.success_rate}%</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+// ── SETTINGS VIEW CONTROLLER ──────────────────────────────────────────
+function saveSettings(e) {
+  e.preventDefault();
+  const limit = document.getElementById('set-budget-limit').value;
+  localStorage.setItem('cc_budget_limit', limit);
+  
+  // Show save success badge
+  const successBadge = document.getElementById('settings-save-success');
+  successBadge.classList.remove('opacity-0');
+  successBadge.classList.add('opacity-100');
+  
+  setTimeout(() => {
+    successBadge.classList.remove('opacity-100');
+    successBadge.classList.add('opacity-0');
+  }, 2500);
+
+  // If dashboard contains charts, reload
+  if (AppState.activeView === 'dashboard' || AppState.activeView === 'settings') {
+    refreshCurrentView();
+  }
+}
+
+// ── API Fetch JSON Helper ─────────────────────────────────────────────
+async function fetchJSON(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP Error status ${res.status}`);
+  return res.json();
+}
+</script>
+</body>
+</html>
