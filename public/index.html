@@ -184,12 +184,9 @@
   <header class="h-16 border-b border-slate-800/40 bg-slate-950/20 backdrop-blur-md flex items-center justify-between px-6 shrink-0 z-10">
     <div class="flex items-center gap-4">
       <h2 class="text-sm font-semibold text-slate-300" id="view-title">使用统计</h2>
-      <!-- App Tab Filtering -->
+      <!-- App Tab Filtering (dynamically rendered) -->
       <div id="app-filter-tabs" class="flex items-center bg-slate-900/60 border border-slate-800/60 rounded-lg p-0.5 ml-4">
         <button class="px-3 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all active bg-slate-800/50 text-slate-200" data-app="all">All</button>
-        <button class="px-3 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all" data-app="claude">Claude</button>
-        <button class="px-3 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all" data-app="codex">Codex</button>
-        <button class="px-3 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all" data-app="gemini">Gemini</button>
       </div>
     </div>
 
@@ -835,7 +832,10 @@ window.addEventListener('DOMContentLoaded', async () => {
   setupFilterBarControls();
   setupLogsFilterEvents();
   setupDetailTabs();
-  
+
+  // Render dynamic tool tabs from /api/tools
+  await renderToolTabs();
+
   // Fetch initial app-types for model / provider drop-downs
   await loadFilterOptions();
 
@@ -927,6 +927,46 @@ async function checkDbHealth() {
 }
 
 // ── Load Dropdown Options ──────────────────────────────────────────────
+async function renderToolTabs() {
+  /** Fetch /api/tools and dynamically render app filter tabs. */
+  const container = document.getElementById('app-filter-tabs');
+  try {
+    const tools = await fetchJSON('/api/tools');
+    if (!tools || !tools.length) return;
+
+    // Clear existing, keep "All" button
+    container.innerHTML = '';
+
+    // "All" button always first
+    const allBtn = document.createElement('button');
+    allBtn.className = 'px-3 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all active bg-slate-800/50 text-slate-200';
+    allBtn.dataset.app = 'all';
+    allBtn.textContent = 'All';
+    container.appendChild(allBtn);
+
+    // Tool buttons
+    for (const t of tools) {
+      if (!t.available) continue;
+      const btn = document.createElement('button');
+      btn.className = 'px-3 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 transition-all';
+      btn.dataset.app = t.tool_name;
+      // Show indicator for local data sources
+      const sourceIndicator = t.data_source === 'local'
+        ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1 align-middle" title="本地日志"></span>'
+        : '';
+      btn.innerHTML = sourceIndicator + t.display_name;
+      btn.title = t.data_source === 'local'
+        ? t.display_name + '（本地日志）'
+        : t.display_name + '（代理数据）';
+      container.appendChild(btn);
+    }
+
+    // Re-bind click handlers (uses event delegation on container)
+  } catch (err) {
+    console.warn('Failed to load tool tabs:', err);
+  }
+}
+
 async function loadFilterOptions() {
   try {
     const res = await fetch('/api/model-costs?days=30');
@@ -997,14 +1037,16 @@ function setupSidebarNavigation() {
 }
 
 function setupFilterBarControls() {
-  // App type selector
-  document.querySelectorAll('#app-filter-tabs button').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      document.querySelectorAll('#app-filter-tabs button').forEach(x => x.classList.remove('active', 'bg-slate-800/50', 'text-slate-200'));
-      btn.classList.add('active', 'bg-slate-800/50', 'text-slate-200');
-      AppState.appType = btn.dataset.app;
-      await refreshCurrentView();
-    });
+  // App type selector — event delegation for dynamic tabs
+  const tabsContainer = document.getElementById('app-filter-tabs');
+  tabsContainer.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button');
+    if (!btn || !btn.dataset.app) return;
+
+    document.querySelectorAll('#app-filter-tabs button').forEach(x => x.classList.remove('active', 'bg-slate-800/50', 'text-slate-200'));
+    btn.classList.add('active', 'bg-slate-800/50', 'text-slate-200');
+    AppState.appType = btn.dataset.app;
+    await refreshCurrentView();
   });
 
   const btn10m = document.getElementById('btn-trend-10m');

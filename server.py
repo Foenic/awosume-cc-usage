@@ -20,6 +20,21 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 from datetime import datetime, timezone
 
+# Adapter imports for non-proxy terminal tools
+try:
+    from adapters import get_adapter, get_available_tools
+    from adapters import aggregator as adapter_aggregator
+    HAVE_ADAPTERS = True
+except ImportError:
+    HAVE_ADAPTERS = False
+
+# Tools that route through cc-switch proxy database
+PROXY_TOOLS = {'claude', 'codex', 'gemini'}
+
+def is_proxy_tool(app_type):
+    """Check if app_type routes to cc-switch database."""
+    return not app_type or app_type == 'all' or app_type in PROXY_TOOLS
+
 # ── Configuration ──────────────────────────────────────────────────────────
 
 PORT = int(os.environ.get("PORT", "3000"))
@@ -920,6 +935,20 @@ class Handler(BaseHTTPRequestHandler):
                 })
             return
 
+        # /api/tools — available before db_available() check
+        # so non-proxy tools work even without cc-switch DB
+        if path == "/api/tools":
+            if HAVE_ADAPTERS:
+                tools = get_available_tools()
+            else:
+                tools = [
+                    {"tool_name": "claude", "display_name": "Claude", "data_source": "proxy", "available": db_available()},
+                    {"tool_name": "codex", "display_name": "Codex", "data_source": "proxy", "available": db_available()},
+                    {"tool_name": "gemini", "display_name": "Gemini", "data_source": "proxy", "available": db_available()},
+                ]
+            self.send_json(tools)
+            return
+
         if not db_available():
             self.send_json({"error": "Database unavailable"}, 500)
             return
@@ -927,51 +956,94 @@ class Handler(BaseHTTPRequestHandler):
         app_type = params.get("app_type") or None
         days = int(params.get("days", "1"))
 
+        # Determine if this request targets a non-proxy adapter tool
+        adapter = None
+        if HAVE_ADAPTERS and app_type and app_type not in PROXY_TOOLS and app_type != 'all':
+            adapter = get_adapter(app_type)
+
         if path == "/api/summary":
-            key = f"summary:{app_type}:{days}"
-            data = cached(key, lambda: get_summary(app_type, days))
+            if adapter:
+                entries = adapter.load_entries(days)
+                data = adapter_aggregator.summarize(entries, days)
+            else:
+                key = f"summary:{app_type}:{days}"
+                data = cached(key, lambda: get_summary(app_type, days))
             self.send_json(data)
 
         elif path == "/api/model-costs":
-            key = f"model-costs:{app_type}:{days}"
-            data = cached(key, lambda: get_model_costs(app_type, days))
+            if adapter:
+                entries = adapter.load_entries(days)
+                data = adapter_aggregator.model_costs(entries, days)
+            else:
+                key = f"model-costs:{app_type}:{days}"
+                data = cached(key, lambda: get_model_costs(app_type, days))
             self.send_json(data)
 
         elif path == "/api/trends":
-            interval = params.get("interval", "10m")
-            key = f"trends:{app_type}:{days}:{interval}"
-            data = cached(key, lambda: get_trends(app_type, days, interval))
+            if adapter:
+                entries = adapter.load_entries(days)
+                data = adapter_aggregator.trends(entries, days)
+            else:
+                interval = params.get("interval", "10m")
+                key = f"trends:{app_type}:{days}:{interval}"
+                data = cached(key, lambda: get_trends(app_type, days, interval))
             self.send_json(data)
 
         elif path == "/api/app-types":
-            key = "app-types"
-            data = cached(key, get_app_types)
+            # Legacy endpoint — redirect to /api/tools behavior
+            if HAVE_ADAPTERS:
+                data = get_available_tools()
+            else:
+                key = "app-types"
+                data = cached(key, get_app_types)
             self.send_json(data)
 
         elif path == "/api/logs":
-            model = params.get("model") or "all"
-            status = params.get("status") or "all"
-            q = params.get("q") or None
-            page = int(params.get("page", "1"))
-            limit = int(params.get("limit", "10"))
-            # 日志分页查询不加缓存，保证数据的即时性
-            data = get_logs(app_type, model, status, q, days, page, limit)
+            if adapter:
+                log_entries = adapter.load_logs(days)
+                if log_entries is None:
+                    data = {"items": [], "total": 0, "page": 1, "limit": 10, "pages": 0,
+                            "unsupported": True, "reason": "此工具暂不支持请求日志查看"}
+                else:
+                    total = len(log_entries)
+                    pages = math.ceil(total / 10) if total > 0 else 0
+                    data = {"items": log_entries[:10], "total": total, "page": 1, "limit": 10, "pages": pages}
+            else:
+                model = params.get("model") or "all"
+                status = params.get("status") or "all"
+                q = params.get("q") or None
+                page = int(params.get("page", "1"))
+                limit = int(params.get("limit", "10"))
+                # 日志分页查询不加缓存，保证数据的即时性
+                data = get_logs(app_type, model, status, q, days, page, limit)
             self.send_json(data)
 
         elif path == "/api/provider-stats":
-            key = f"provider-stats:{app_type}:{days}"
-            data = cached(key, lambda: get_provider_stats(app_type, days))
+            if adapter:
+                entries = adapter.load_entries(days)
+                data = adapter_aggregator.provider_stats(entries, adapter.tool_name, days)
+            else:
+                key = f"provider-stats:{app_type}:{days}"
+                data = cached(key, lambda: get_provider_stats(app_type, days))
             self.send_json(data)
 
         elif path == "/api/model-stats":
-            key = f"model-stats:{app_type}:{days}"
-            data = cached(key, lambda: get_model_stats(app_type, days))
+            if adapter:
+                entries = adapter.load_entries(days)
+                data = adapter_aggregator.model_stats(entries, days)
+            else:
+                key = f"model-stats:{app_type}:{days}"
+                data = cached(key, lambda: get_model_stats(app_type, days))
             self.send_json(data)
 
         elif path == "/api/insights":
-            budget_limit = params.get("budget_limit") or None
-            key = f"insights:{app_type}:{days}:{budget_limit}"
-            data = cached(key, lambda: get_insights(app_type, days, budget_limit))
+            if adapter:
+                data = {"unavailable": True,
+                        "reason": "非代理工具暂无历史数据用于智能分析和预测"}
+            else:
+                budget_limit = params.get("budget_limit") or None
+                key = f"insights:{app_type}:{days}:{budget_limit}"
+                data = cached(key, lambda: get_insights(app_type, days, budget_limit))
             self.send_json(data)
 
         # ── Static Files ────────────────────────────────────────────────
